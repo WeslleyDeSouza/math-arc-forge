@@ -529,7 +529,7 @@ export class Game {
     drawMarker(g, cam, vec(tip, f.evaluate(tip)), COLOR.sought, 6);
     if (progress < 1) return;
 
-    this.label(`Landung (${fmt(end)} | ${fmt(f.evaluate(end))})`, vec(end, f.evaluate(end)), COLOR.sought, 12, -30);
+    this.label(`Landung (${fmt(end)} | ${fmt(f.evaluate(end))})`, vec(end, f.evaluate(end)), COLOR.sought, 14, 4);
     for (const target of this.targets.values()) {
       const { x, y } = target.position;
       if ((x - x0) * direction <= 0) continue;

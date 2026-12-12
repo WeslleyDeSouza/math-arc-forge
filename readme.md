@@ -8,6 +8,19 @@ An interactive playground for applied mathematics, computational physics, and ar
 
 `TypeScript` · `PixiJS` · `Physics` · `Machine Learning`
 
+![A paper ball in flight: the trajectory, its vertex and the tangent that gives the flight direction, with the live inspector showing f(x), f′(x), α and v₀](docs/screenshots/flight-tangent.jpg)
+
+*The flight path is a function. The inspector shows f(x), its derivative and the tangent at the current position while the paper ball flies into the poster tube.*
+
+| Guided learning | Preview and "what is sought" |
+| --- | --- |
+| ![Guided lesson: choosing the approach, with feedback and the theory behind it](docs/screenshots/guided-lesson.jpg) | ![Preview of entered values: the curve passes over the book stack and misses the bin, with f(24) compared to the target](docs/screenshots/preview-sought.jpg) |
+| Four phases: understand, choose the approach, calculate step by step, throw. Every answer option explains why it is right or wrong. | Check your values before throwing: the curve shows where they lead, and the overlay marks what the exercise asks for. |
+
+![Menu with the four support levels, the exercises per topic and the Mathematical Mastery dashboard](docs/screenshots/menu-mastery.jpg)
+
+*Support fades as competence grows: Lernen, Trainieren, Prüfung. The mastery dashboard recommends the next unit and schedules reviews.*
+
 ## About
 
 ArcForge is an experimental engineering project that transforms mathematical concepts into interactive, visual simulations.
