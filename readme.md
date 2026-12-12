@@ -8,6 +8,8 @@ An interactive playground for applied mathematics, computational physics, and ar
 
 `TypeScript` · `PixiJS` · `Physics` · `Machine Learning`
 
+**Live demo:** <https://weslleydesouza.github.io/math-arc-forge/>
+
 ![A paper ball in flight: the trajectory, its vertex and the tangent that gives the flight direction, with the live inspector showing f(x), f′(x), α and v₀](docs/screenshots/flight-tangent.jpg)
 
 *The flight path is a function. The inspector shows f(x), its derivative and the tangent at the current position while the paper ball flies into the poster tube.*
@@ -53,7 +55,7 @@ Each level is written like an exercise from a maths exam (a *Prüfungsaufgabe*).
 
 The exercise texts and the interface are in German, as they are at school. Coordinates are grid units (Längeneinheiten). Each exercise brings its own coordinate system, so the numbers on screen are the numbers of the exercise, small and negative ones included.
 
-There are 13 exercises. Seven are written for the game; six are modelled on the exercise sheets and the mock exam of my mathematics module at FHNW, in my own wording but with the original functions and points, so solving the sheet by hand gives the numbers the game needs. The menu shows the source of each of these.
+There are 23 exercises in five categories. Seven are written for the game as an introduction; six are modelled on the exercise sheets and the mock exam of my mathematics module at FHNW, in my own wording but with the original functions and points, so solving the sheet by hand gives the numbers the game needs (the menu shows the source of each of these); five are on Kurvendiskussion and five on Optimierung.
 
 | # | Topic | Title | Ammunition | What you compute | Based on |
 |---|---|---|---|---|---|
@@ -70,8 +72,18 @@ There are 13 exercises. Seven are written for the game; six are modelled on the 
 | 11 | Differentialrechnung | Tangente an die Flugbahn | Papierkugel or Radiergummi | A trajectory with f(22) = 6 and f′(22) = −1, so that the paper ball enters a poster tube along t(x) = −x + 28 in exactly the tube's direction: m, k, α and v₀. | Own exercise |
 | 12 | Differentialrechnung | Scheitel und Tangente | Papierkugel or Radiergummi | For f(x) = −x² + 4x − 3: roots, the vertex from f′(x) = 0, and the tangent in P(3 \| 0). The throw starts in the left root, hits a bullseye in the vertex and enters a tube along the tangent. | FHNW sheet "Ableitungen, Differentialrechnung", exercise 2 |
 | 13 | Differentialrechnung | Zwei Tangenten, ein Schnittpunkt | Papierflieger | For f(x) = x² + 4x + 3: roots, f′(x), the tangents t₁ in the smaller root and t₂ in the y-intercept, their intersection T, and the angle of a straight glide along t₁. | FHNW mock exam, exercise 1 |
+| 14 | Kurvendiskussion | Nullstellen eines Polynoms 3. Grades | Papierkugel or Radiergummi | All roots of p(x) = 0.25x³ − 0.75x² − x + 3 (guess one, then polynomial division). The throw starts in the smallest root, hits a bullseye where p crosses the y-axis and drops into the bin in the largest root: f(x), α and v₀. | Own exercise |
+| 15 | Kurvendiskussion | Hoch- und Tiefpunkt | Papierkugel or Radiergummi | p′ and p″ of p(x) = −0.125x³ + 1.5x + 2, its extrema and which is the maximum. The throw goes from the minimum over the maximum into the bin in the root: α and v₀. | Own exercise |
+| 16 | Kurvendiskussion | Wendepunkt und Wendetangente | Papierflieger | Extrema, inflection point (p″ = 0) and curvature of p(x) = −0.125x³ + 0.75x² + 1, and the tangent in the inflection point, along which the plane glides: α. | Own exercise |
+| 17 | Kurvendiskussion | Steilste Stelle der Achterbahn | Papierkugel or Radiergummi | Monotonicity and curvature of p(x) = 0.5x³ − 3x² + 4.5x + 1 and the point of steepest descent. The throw from A(−2 \| 1) has to enter a tube there in the track's direction: m, k, α and v₀. | Own exercise |
+| 18 | Kurvendiskussion | Steckbriefaufgabe: Achterbahn | Papierkugel or Radiergummi | The cubic with a maximum in H(0 \| 4) and an inflection point in W(2 \| 2) from four conditions, and its minimum T. A horizontal throw from H into the bin in T: v₀. | Own exercise |
+| 19 | Optimierung | Gewinnmaximum | Papierkugel or Radiergummi | The profit function G(x) = E(x) − K(x), its maximum H from G′(x) = 0, checked with G″. The trajectory has its vertex in H: α and v₀. | Own exercise |
+| 20 | Optimierung | Betriebsoptimum | Papierflieger | The quantity with the lowest unit cost k(x) = K(x) / x from k′(x) = 0, and the angle of the straight glide from the origin to that point of the cost curve. | Own exercise |
+| 21 | Optimierung | Grösstes Plakat unter dem Bogen | Papierkugel or Radiergummi | The rectangle of largest area under the arch p(x) = 12 − (x − 20)² / 9: objective function A(u), its maximum, the two upper corners. The throw passes through both: α and v₀. | Own exercise |
+| 22 | Optimierung | Maximale Wurfweite | Papierkugel or Radiergummi | With v₀ fixed at 14, the angle of largest range from R′(α) = 0. The bin stands exactly at the maximum range, so only the optimal angle reaches it. | Own exercise |
+| 23 | Optimierung | Sparsamster Wurf | Papierkugel or Radiergummi | The launch slope m that reaches Z(16 \| 12) with the least speed, by minimising v₀²(m) with the quotient rule. The speed is capped just above that minimum: α and v₀. | Own exercise |
 
-The levels are plain data in [`apps/game/src/levels.ts`](apps/game/src/levels.ts) and [`apps/game/src/levels-fhnw.ts`](apps/game/src/levels-fhnw.ts), each with its worked solution. Every one of the 13 was checked in the browser by typing α and v₀ from its worked solution: each is a hit at the first attempt.
+The levels are plain data in `apps/game/src/levels.ts`, `levels-fhnw.ts`, `levels-kurven.ts` and `levels-optimierung.ts`, each with its worked solution. In Kurvendiskussion and Optimierung the flight is still a parabola or a straight line; the function under discussion is drawn on the board, and its special points (roots, extrema, inflection point, optimum) decide where the targets are or which launch is the best one.
 
 ### Four levels of support
 
@@ -84,10 +96,10 @@ Before an exercise you choose how much support you get. The support fades as you
 | **Prüfung** | – | – | – | At the end | – | ×3 |
 | **Frei spielen** | – | – | – | – | Live, while aiming | ×1 |
 
-- **Lernen** leads through an exercise in four phases. *Verstehen*: what is given, what is sought. *Ansatz*: pick the right method among plausible wrong ones, and read why each is right or wrong. *Rechnen*: enter the intermediate results one at a time. *Werfen*: enter the result and watch it fly.
+- **Lernen** leads through an exercise in four phases. *Verstehen*: what is given, what is sought. *Ansatz*: pick the right method among plausible wrong ones, and read why each is right or wrong. *Rechnen*: enter the intermediate results one at a time. Each step says why it is needed, which rule applies and with which values; the results so far stay visible as "Bisher berechnet", and every solved step is drawn into the scene (a point, a line, a parabola, a slope triangle, the launch angle). *Werfen*: enter the result and watch it fly; the curve follows the typed values immediately.
 - **Trainieren**: you calculate on paper and type either α and v₀, or the function f(x) = a·x² + b·x + c (or m·x + b), from which the throw is derived. Hints are available one at a time; each gives the idea of the next step, never a number. After a miss the game tells you what probably went wrong.
 - **Prüfung**: five exercises drawn from all topics, randomly generated ones among the candidates. One attempt each, no hints, no worked solution, the clock runs. Topic and title are hidden, so nothing tells you which method to use. The evaluation, with the error analysis for every miss, comes at the end.
-- **Frei spielen**: simply aim and throw. Drag the ammunition or use the arrow keys and watch the curve change. For breaks and for experimenting.
+- **Frei spielen**: simply aim and throw. Drag the ammunition, use the arrow keys or type α and v₀, and watch the curve change. For breaks and for experimenting.
 
 Inputs accept a decimal comma and simple fractions such as `4/3`.
 
@@ -101,7 +113,7 @@ Remembering a result is not understanding a method. For three exercise types (li
 
 ### Mathematical Mastery
 
-The menu shows a mastery value for each of eight skills, from *Steigung & Geradengleichung* to *Ableitung & Tangente*. The value rises substantially only when you solve exercises without help; guided or hinted solutions lift it a little and never lower it. Each unaided success doubles the time until a skill is due for review (1, 2, 4, 8 days). From this the game recommends the next unit: the skill to practise, with which support level, and why.
+The menu shows a mastery value for each of ten skills, from *Steigung & Geradengleichung* to *Optimierung*. The value rises substantially only when you solve exercises without help; guided or hinted solutions lift it a little and never lower it. Each unaided success doubles the time until a skill is due for review (1, 2, 4, 8 days). From this the game recommends the next unit: the skill to practise, with which support level, and why.
 
 ### Ammunition and targets
 
@@ -119,20 +131,20 @@ An exercise solved at the first attempt earns three stars, within three attempts
 
 ## Learning scope
 
-Eight topics, each mapped to something the game needs. They are the categories of the game's menu. Topics 1–3 are implemented; 4–8 are listed in the menu as "bald" (coming soon).
+Eight topics, each mapped to something the game needs. They are the categories of the game's menu. Topics 1–5 have exercises; 6–8 are listed in the menu as "bald" (coming soon).
 
 | # | Topic | In the game | Status |
 |---|---|---|---|
 | 1 | Lineare Funktionen | Lines, slopes, obstacles | Implemented |
 | 2 | Quadratische Funktionen | Trajectories, roots, vertices | Implemented |
 | 3 | Differentialrechnung | Tangents, flight direction, rates of change | Implemented |
-| 4 | Kurvendiskussion | Automatic trajectory analysis | Planned |
-| 5 | Optimierung | Auto-aim with gradient descent | Planned |
+| 4 | Kurvendiskussion | Roots, extrema and inflection points of a cubic decide where the targets are. Automatic analysis of the trajectory is still planned | Exercises implemented |
+| 5 | Optimierung | Extremum problems: the optimum decides the target or the best launch. Auto-aim with gradient descent is still planned | Exercises implemented |
 | 6 | Wahrscheinlichkeitsrechnung | Wind, random deviations, hit probability | Planned |
 | 7 | Statistik | Hit rate, mean, variance, normal distribution | Planned |
 | 8 | Machine Learning | Train a model that aims by itself | Planned |
 
-The module also covers Funktionsscharen and Ortskurven, deskriptive and bivariate Statistik, Kombinatorik, and diskrete and stetige Verteilungen. These are planned for categories 4–8.
+The module also covers Funktionsscharen and Ortskurven, deskriptive and bivariate Statistik, Kombinatorik, and diskrete and stetige Verteilungen. Kurvendiskussion and Optimierung (extremum problems with one variable, including profit maximum and Betriebsoptimum) now have exercises. Funktionsscharen and Ortskurven, statistics, combinatorics and distributions are still planned.
 
 ## Development phases
 
@@ -168,13 +180,13 @@ Every formula used in the code is listed, with the file it lives in, in the form
 ### Interactive Physics Playground (implemented)
 
 - Projectile motion, with gravity configurable per level and per ammunition (zero gravity turns the flight into a linear function)
-- Configurable launch angle and velocity, or a launch derived from a typed function
+- Configurable launch angle and velocity, or a launch derived from a typed function; an exercise can fix the speed or cap it
 - Mathematical trajectory visualization on a coordinate grid, with a coordinate system per exercise and the axes drawn in
 - Collision detection: circle against circle, axis-aligned box and line segment
 - Collision response with restitution and Coulomb friction
 - Sensor bodies for targets
 
-### Mathematical Inspector (implemented for topics 1–3)
+### Mathematical Inspector (implemented for the flight path)
 
 - Live function equation f(x) and first derivative f′(x) of the current throw
 - Launch angle, launch speed and launch slope f′(x₀), with the tangent at the launch point
@@ -185,9 +197,9 @@ Every formula used in the code is listed, with the file it lives in, in the form
 
 Still to come: second derivative and a full curve analysis (Kurvendiskussion).
 
-### Learning Engine (implemented for topics 1–3)
+### Learning Engine (implemented for topics 1–5)
 
-- Guided lessons in four phases for all 13 exercises
+- Guided lessons in four phases for all 23 exercises, with the reason, rule and values of every step and a picture of each solved step
 - Error classification by reproducing typical slips
 - Mastery tracking per skill, counting only unaided work as evidence
 - Spaced repetition and a recommended next unit
@@ -221,6 +233,14 @@ npm run typecheck  # TypeScript check without emitting
 npm run build      # typecheck, then production build into dist/
 npm run art        # regenerate the SVG artwork
 ```
+
+### Release
+
+`.github/workflows/pages.yml` publishes the game on GitHub Pages. On every push to `main`, or when started manually, it runs `npm ci`, `npm test` and `npm run build` and deploys `dist/`; a failing test stops the release. One-time setup in the repository: Settings → Pages → Source: "GitHub Actions". The site is then served at <https://weslleydesouza.github.io/math-arc-forge/>.
+
+### Links that remember where you were
+
+The address bar keeps the current place, so a reload or a bookmark lands in the same spot: `?mode=learn&level=scheitelpunktform&phase=2&step=3`, `?mode=train&level=…&input=formula`, `?mode=train&topic=quadratische-funktionen` for the menu on a category, or `level=zufall-lineare-funktionen` for a random exercise. Exams are deliberately not restored: a reload must not be a way to retry a task.
 
 ## Controls
 
@@ -283,10 +303,13 @@ The design decisions and the reasons behind them are in [`docs/ARCHITECTURE.md`]
 │           ├── main.ts       Starts PixiJS, loads the textures
 │           ├── game.ts       Game loop, input, launch, inspector, rendering
 │           ├── ui.ts         Menu, learning panel, exam, mastery dashboard (DOM)
-│           ├── lessons.ts    Skills and the guided lesson of every exercise
+│           ├── lessons.ts    Skills and the guided lessons of categories 1–3
+│           ├── lessons-kurven.ts, lessons-optimierung.ts   Guided lessons of categories 4 and 5
+│           ├── lesson-index.ts   All lessons by level title
 │           ├── generators.ts Random exercises
 │           ├── levels.ts     Own exercises, ammunition, categories, level order
 │           ├── levels-fhnw.ts  Exercises modelled on the FHNW course sheets
+│           ├── levels-kurven.ts, levels-optimierung.ts   Exercises of categories 4 and 5
 │           └── style.css     Menu and learning panel, styled as squared paper
 ├── libs/
 │   ├── math/                 @arcforge/math      functions, derivatives, intersections
@@ -298,7 +321,9 @@ The design decisions and the reasons behind them are in [`docs/ARCHITECTURE.md`]
 ├── tools/
 │   └── generate-art.mjs      Procedural, seeded SVG art generator (npm run art)
 ├── docs/
-│   └── ARCHITECTURE.md       Architecture decisions and formula reference
+│   ├── ARCHITECTURE.md       Architecture decisions and formula reference
+│   └── screenshots/
+├── .github/workflows/pages.yml   Test, build and deploy to GitHub Pages
 ├── aliases.mjs               Import aliases shared by Vite and Vitest
 ├── vite.config.mjs
 ├── vitest.config.mjs
@@ -319,6 +344,7 @@ The design decisions and the reasons behind them are in [`docs/ARCHITECTURE.md`]
 | Artwork | Procedurally generated SVG (Node script) |
 | Artificial intelligence | TypeScript / Python (planned) |
 | Testing | Vitest: unit and mathematical validation tests |
+| Release | GitHub Actions, GitHub Pages |
 
 The libraries do not depend on the application framework, so they can be reused unchanged when the Angular shell arrives.
 
@@ -332,7 +358,9 @@ The libraries do not depend on the application framework, so they can be reused 
 - [x] Menu and progress (stars, XP)
 - [x] Learning engine: four support levels, guided lessons, error analysis, mastery tracking, spaced repetition, exam mode
 - [x] Random exercises (three generators)
-- [ ] Exercises for categories 4–8
+- [x] Exercises for Kurvendiskussion and Optimierung
+- [x] Release to GitHub Pages on every push to `main`
+- [ ] Exercises for categories 6–8
 - [ ] Numerical optimization
 - [ ] Probability and statistical analysis
 - [ ] Intelligent targeting agent
@@ -361,9 +389,9 @@ The libraries do not depend on the application framework, so they can be reused 
 
 ArcForge is an early-stage educational and experimental engineering project.
 
-**Working today:** topics 1–3 (linear functions, quadratic functions, differential calculus) with 13 exam exercises, six of them modelled on FHNW course sheets, plus random exercises for three exercise types; four support levels from guided learning to a timed exam; error analysis; mastery tracking with spaced repetition and a recommended next unit; three kinds of ammunition; the live inspector; and a custom physics engine. 38 tests pass (math 13, physics 8, learning 13, lessons 4); the analytic trajectory and the simulation are tested against each other, and every lesson's expected angle is tested against its expected function. All 13 exercises were verified in the browser with their worked solutions.
+**Working today:** topics 1–5 (linear functions, quadratic functions, differential calculus, Kurvendiskussion, Optimierung) with 23 exam exercises, six of them modelled on FHNW course sheets, plus random exercises for three exercise types; four support levels from guided learning to a timed exam; error analysis; mastery tracking with spaced repetition and a recommended next unit; three kinds of ammunition; the live inspector; and a custom physics engine. 115 tests in six files pass. They cover the math, physics and learning libraries, the lessons, and the mathematics of the Kurvendiskussion and Optimierung exercises; the analytic trajectory and the simulation are tested against each other.
 
-**Not yet built:** exercises for categories 4–8, automatic curve analysis (Kurvendiskussion), gradient-descent auto-aim, probability (wind, random deviation), statistics, the machine learning agent, and the Angular shell. `libs/statistics` and `libs/ai` are empty placeholders. Everything marked "planned" above is the intended roadmap, not existing functionality.
+**Not yet built:** exercises for categories 6–8, automatic curve analysis of the trajectory, gradient-descent auto-aim, probability (wind, random deviation), statistics, the machine learning agent, and the Angular shell. `libs/statistics` and `libs/ai` are empty placeholders. Everything marked "planned" above is the intended roadmap, not existing functionality.
 
 ---
 
