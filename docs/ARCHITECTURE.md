@@ -219,7 +219,7 @@ Known and accepted for now:
 - Particles are cosmetic: a simple semi-implicit Euler step with unseeded random numbers, outside the physics world (`libs/renderer/pixi/particles.ts`).
 - The tests cover `libs/math`, `libs/physics`, `libs/learning` and the lessons of the game. The game loop, the input handling and the DOM interface have no automated tests.
 - Random exercises exist for three exercise types only (line through two points, intersection of two lines, parabola from its vertex).
-- There are no exercises yet for categories 6–8, nor for Funktionsscharen and Ortskurven. The menu subtitles of categories 4 and 5 still describe automatic analysis and gradient-descent auto-aim, which are not built; the exercises there are solved by hand. Ideas for statistics and probability exist (outlier fences, a flight along the regression line, a target at expected value ± σ, normally distributed wind); they need engine features such as random scatter and landing-zone targets.
+- There are no exercises yet for categories 6–8, nor for Funktionsscharen and Ortskurven. Automatic curve analysis and gradient-descent auto-aim (phases 04 and 05) are not built; the exercises in categories 4 and 5 are solved by hand. Ideas for statistics and probability exist (outlier fences, a flight along the regression line, a target at expected value ± σ, normally distributed wind); they need engine features such as random scatter and landing-zone targets.
 - Mistake counts are never reduced, so an early run of approach mistakes keeps recommending guided learning until mastery reaches 0.75.
 - `libs/statistics` and `libs/ai` are empty.
 
