@@ -228,7 +228,9 @@ button {
   transform: translateX(-50%);
   display: none;
   box-sizing: border-box;
-  width: min(900px, 94vw);
+  /* leaves room for the navigation buttons bottom-left */
+  width: clamp(520px, calc(100vw - 720px), 900px);
+  margin-left: 150px;
   padding: 12px 18px;
   color: #f8fafc;
   font-size: 14px;
@@ -491,6 +493,11 @@ button {
   margin-top: 8px;
   margin-right: 8px;
   float: left;
+}
+.nav button.active {
+  color: #10201e;
+  background: #fb923c;
+  border-color: #fb923c;
 }
 .nav button {
   padding: 7px 14px;

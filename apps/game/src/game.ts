@@ -17,6 +17,7 @@ import {
 import { PhysicsWorld, RigidBody, Trajectory, gravityVector, type CollisionEvent } from '@arcforge/physics';
 import { Camera, ParticleSystem, drawFunction, drawMarker, drawSegment, type ViewWindow } from '@arcforge/renderer';
 import { Application, Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
+import { LESSONS } from './lessons';
 import { AMMO, DEFAULT_VIEW, LEVELS, type AmmoKind, type LevelDef } from './levels';
 
 // Sizes in grid units for the standard 36-unit-wide view. Levels with a
@@ -38,6 +39,7 @@ const COLOR = {
   hit: 0x67e8f9,
   tangent: 0xbef264,
   guide: 0xf5d0fe,
+  sought: 0xfb923c,
   grid: 0xffffff,
   panel: 0x10201e,
   accent: 0xfde047,
@@ -101,6 +103,8 @@ export class Game {
   exam: string | null = null;
   /** XP factor of the current support level. */
   xpMultiplier = 1;
+  /** Highlights in the scene what the exercise asks for. Toggled with [G]. */
+  showSought = false;
   /** True once the worked solution was opened with [H]. */
   helpUsed = false;
   /** Called when the player continues after the last level. */
@@ -296,6 +300,11 @@ export class Game {
     this.onChange();
   }
 
+  toggleSought(): void {
+    this.showSought = !this.showSought;
+    this.onChange();
+  }
+
   setAmmo(kind: AmmoKind): void {
     if (this.phase !== 'aiming' || !this.level.ammo.includes(kind)) return;
     this.ammo = kind;
@@ -383,6 +392,9 @@ export class Game {
           return this.start(this.level, this.levelIndex);
         case 'm':
           this.showMath = !this.showMath;
+          return;
+        case 'g':
+          this.toggleSought();
           return;
         case 'h':
           this.showSolution = !this.showSolution;
@@ -768,6 +780,53 @@ export class Game {
     }
   }
 
+  /**
+   * Marks what is asked for: the unknown launch angle and speed, the
+   * unknown function and the targets it has to reach. Shows the question,
+   * never the answer — the arc is schematic, not the real angle.
+   */
+  private drawSought(): void {
+    const g = this.mathG;
+    const cam = this.camera;
+    const level = this.level;
+    const k = this.k;
+    const origin = level.launcher;
+    const color = COLOR.sought;
+    const pulse = 0.65 + 0.35 * Math.sin(performance.now() / 300);
+    const straight = this.effectiveGravity === 0;
+
+    // horizontal reference and a schematic angle arc at the launch point
+    for (let i = 0; i < 6; i++) {
+      drawSegment(g, cam, add(origin, vec(i * 0.7 * k, 0)), add(origin, vec((i * 0.7 + 0.4) * k, 0)), { color, width: 2, alpha: 0.9 });
+    }
+    const radius = 2.4 * k;
+    const sweep = level.lockAngle ?? 50;
+    for (let i = 0; i < 12; i++) {
+      const a0 = toRadians((sweep * i) / 12);
+      const a1 = toRadians((sweep * (i + 1)) / 12);
+      const p = (a: number) => add(origin, vec(Math.cos(a) * radius, Math.sin(a) * radius));
+      drawSegment(g, cam, p(a0), p(a1), { color, width: 3, alpha: pulse });
+    }
+    const mid = toRadians(sweep / 2);
+    const angleText = level.lockAngle === undefined ? 'α = ?' : `α = ${num(level.lockAngle)}° (gegeben)`;
+    this.label(angleText, add(origin, vec(Math.cos(mid) * radius, Math.sin(mid) * radius)), color, 10, -10);
+    if (!straight) this.label('v₀ = ?', origin, color, -70, -46);
+
+    // the points the curve has to pass through
+    for (const target of this.targets.values()) {
+      const s = cam.toScreen(target.position);
+      g.circle(s.x, s.y, 26 + 6 * pulse).stroke({ width: 3, color, alpha: pulse });
+      this.label(`Ziel (${num(target.position.x)} | ${num(target.position.y)})`, target.position, color, 30, 14);
+    }
+
+    // the list of what is asked for, top centre
+    const { xMin, xMax, yMax } = this.view;
+    const anchor = vec(xMin + (xMax - xMin) * 0.4, yMax);
+    const lesson = level.lesson ?? LESSONS[level.title];
+    const items = ['GESUCHT', straight ? 'f(x) = m·x + b = ?' : 'f(x) = a·x² + b·x + c = ?', ...(lesson?.sought ?? []).map((item) => `• ${item}`)];
+    items.forEach((item, i) => this.label(item, anchor, color, 0, 12 + i * 19));
+  }
+
   // ───────────────────────── rendering ─────────────────────────
 
   private render(): void {
@@ -841,6 +900,7 @@ export class Game {
 
     this.particles.draw(cam);
     const inspector = this.showMath ? this.drawMathOverlay() : [];
+    if (this.showSought && this.phase !== 'solved') this.drawSought();
     for (let i = this.labelsUsed; i < this.labelPool.length; i++) this.labelPool[i].visible = false;
 
     this.renderInterface(width, height, inspector);
@@ -917,7 +977,7 @@ export class Game {
     this.inspectorText.position.set(width - w - pad * 2, pad * 1.7);
     this.panel(width - w - pad * 3, pad, w + pad * 2, this.inspectorText.height + pad * 1.4);
 
-    const common = this.exam ? 'M Mathe-Overlay   ·   Esc Menü' : 'H Lösung   ·   M Mathe-Overlay   ·   R Neustart   ·   Esc Menü';
+    const common = this.exam ? 'G Gesucht   ·   M Mathe-Overlay   ·   Esc Menü' : 'H Lösung   ·   G Gesucht   ·   M Mathe-Overlay   ·   R Neustart   ·   Esc Menü';
     this.helpText.text =
       this.mode === 'free'
         ? `Munition ziehen: zielen   ·   ↑ ↓ Winkel   ·   ← → Geschwindigkeit   ·   Shift: grob   ·   Leertaste: Wurf   ·   ${common}`

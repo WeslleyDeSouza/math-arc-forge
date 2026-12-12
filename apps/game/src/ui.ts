@@ -115,11 +115,12 @@ export class Interface {
   private readonly menuButton = button('', '☰ Menü', () => this.openMenu());
   private readonly backButton = button('', '‹ Zurück', () => this.step(-1));
   private readonly nextButton = button('', 'Weiter ›', () => this.step(1));
+  private readonly soughtButton = button('', '👁 Gesucht', () => this.game.toggleSought());
   private panelKey = '';
   private currentLevel: LevelDef | null = null;
 
   constructor(private readonly game: Game) {
-    this.nav.append(this.menuButton, this.backButton, this.nextButton);
+    this.nav.append(this.menuButton, this.backButton, this.nextButton, this.soughtButton);
     document.body.append(this.menu, this.panel, this.nav);
     window.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
@@ -465,6 +466,7 @@ export class Interface {
     const visible = !game.paused && this.uiMode !== 'free' && game.phase !== 'solved';
     this.panel.classList.toggle('open', visible);
     this.nav.style.display = game.paused ? 'none' : '';
+    this.soughtButton.classList.toggle('active', game.showSought);
     // No skipping in an exam; random exercises have a successor but no predecessor.
     this.backButton.style.display = this.exam || game.levelIndex <= 0 ? 'none' : '';
     const hasNext = game.level.next !== undefined || (game.levelIndex >= 0 && game.levelIndex < LEVELS.length - 1);
