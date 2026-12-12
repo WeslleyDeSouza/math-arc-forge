@@ -60,8 +60,6 @@ export function num(n: number): string {
  */
 export type Mode = 'free' | 'solution' | 'formula';
 
-export const MODE_MULTIPLIER: Record<Mode, number> = { free: 1, solution: 2, formula: 3 };
-
 export function starsFor(attempts: number): number {
   return attempts <= 1 ? 3 : attempts <= 3 ? 2 : 1;
 }
@@ -96,7 +94,15 @@ export class Game {
   paused = true;
   /** Called whenever the level, ammunition or phase changes. */
   onChange: () => void = () => {};
-  onSolved: (levelIndex: number, attempts: number) => void = () => {};
+  onSolved: (level: LevelDef, attempts: number) => void = () => {};
+  /** Called when a throw ended without solving the exercise. */
+  onMiss: () => void = () => {};
+  /** Set during an exam: replaces topic and title (which would give the method away) and disables help. */
+  exam: string | null = null;
+  /** XP factor of the current support level. */
+  xpMultiplier = 1;
+  /** True once the worked solution was opened with [H]. */
+  helpUsed = false;
   /** Called when the player continues after the last level. */
   onFinished: () => void = () => {};
 
@@ -198,9 +204,19 @@ export class Game {
   // ───────────────────────── level setup ─────────────────────────
 
   loadLevel(index: number): void {
-    this.levelIndex = (index + LEVELS.length) % LEVELS.length;
-    this.level = LEVELS[this.levelIndex];
-    const level = this.level;
+    const i = (index + LEVELS.length) % LEVELS.length;
+    this.start(LEVELS[i], i);
+  }
+
+  /** Loads a level that is not part of the list, e.g. a randomly generated one. */
+  loadCustom(level: LevelDef): void {
+    this.start(level, -1);
+  }
+
+  private start(level: LevelDef, index: number): void {
+    this.levelIndex = index;
+    this.level = level;
+    this.helpUsed = false;
 
     this.view = level.view ?? DEFAULT_VIEW;
     this.k = (this.view.xMax - this.view.xMin) / 36;
@@ -227,7 +243,7 @@ export class Game {
     const solid = (position: Vec2, shape: RigidBody['shape'], tag: string, friction = 0.5) =>
       this.world.add(new RigidBody({ position, shape, isStatic: true, restitution: 0.2, friction, tag }));
 
-    // The floor is just a very large box whose top face is y = 0.
+    // The floor is just a very large box whose top face is the bottom of the view.
     const floorY = this.view.yMin;
     solid(vec((this.view.xMin + this.view.xMax) / 2, floorY - 5), { kind: 'box', width: 400, height: 10 }, 'floor', 0.7);
 
@@ -354,6 +370,9 @@ export class Game {
         case 'Enter':
           if (this.phase === 'solved') this.continue();
           return;
+      }
+      if (this.exam) return; // no restart, no solution
+      switch (e.key) {
         case '1':
         case '2':
         case '3':
@@ -361,19 +380,22 @@ export class Game {
       }
       switch (e.key.toLowerCase()) {
         case 'r':
-          return this.loadLevel(this.levelIndex);
+          return this.start(this.level, this.levelIndex);
         case 'm':
           this.showMath = !this.showMath;
           return;
         case 'h':
           this.showSolution = !this.showSolution;
+          this.helpUsed = true;
           return;
       }
     });
   }
 
   private continue(): void {
-    if (this.levelIndex === LEVELS.length - 1) this.onFinished();
+    if (this.exam) return; // the exam decides what comes next
+    if (this.level.next) this.loadCustom(this.level.next());
+    else if (this.levelIndex < 0 || this.levelIndex === LEVELS.length - 1) this.onFinished();
     else this.loadLevel(this.levelIndex + 1);
   }
 
@@ -553,7 +575,7 @@ export class Game {
     });
     if (this.targets.size === 0) {
       this.phase = 'solved';
-      this.onSolved(this.levelIndex, this.attempts);
+      this.onSolved(this.level, this.attempts);
       this.onChange();
     }
   }
@@ -564,6 +586,7 @@ export class Game {
     if (this.phase === 'flying') {
       this.phase = 'aiming';
       if (this.mode !== 'free') this.aimSpeed = 0;
+      this.onMiss();
       this.onChange();
     }
   }
@@ -653,7 +676,8 @@ export class Game {
     const df = f.derivative();
     const x0 = trajectory.origin.x;
     const direction = Math.sign(trajectory.velocity.x);
-    const landing = trajectory.landingX(0);
+    const floorY = this.view.yMin;
+    const landing = trajectory.landingX(floorY);
     const edge = direction > 0 ? this.view.xMax + 2 * this.k : this.view.xMin - 2 * this.k;
     const pathEnd = landing ?? edge;
 
@@ -687,9 +711,9 @@ export class Game {
       lines.push(`Scheitelpunkt  S(${fmt(vertex.x)} | ${fmt(vertex.y)})`);
     }
     if (landing !== null && this.phase !== 'solved') {
-      drawMarker(g, cam, vec(landing, 0), COLOR.root);
-      this.label(`N(${fmt(landing)} | 0)`, vec(landing, 0), COLOR.root, -30, 10);
-      lines.push(`Nullstelle     x = ${fmt(landing)}`);
+      drawMarker(g, cam, vec(landing, floorY), COLOR.root);
+      this.label(`${floorY === 0 ? 'N' : 'L'}(${fmt(landing)} | ${num(floorY)})`, vec(landing, floorY), COLOR.root, -30, 10);
+      lines.push(floorY === 0 ? `Nullstelle     x = ${fmt(landing)}` : `Landung am Boden  x = ${fmt(landing)}`);
     }
 
     // In flight: the tangent to the path IS the direction of the velocity.
@@ -872,11 +896,11 @@ export class Game {
 
     // Exercise panel (top left) — the "exam sheet"
     const taskWidth = Math.min(500, width * 0.4);
-    this.topicText.text = `AUFGABE ${this.levelIndex + 1} / ${LEVELS.length}  ·  ${level.topic.toUpperCase()}`;
-    this.titleText.text = level.title;
+    this.topicText.text = this.exam ?? `${this.levelIndex < 0 ? '🎲 ZUFALLSAUFGABE' : `AUFGABE ${this.levelIndex + 1} / ${LEVELS.length}`}  ·  ${level.topic.toUpperCase()}`;
+    this.titleText.text = this.exam ? 'Prüfungsaufgabe' : level.title;
     this.taskText.style.wordWrap = true;
     this.taskText.style.wordWrapWidth = taskWidth;
-    this.taskText.text = this.showSolution ? `${level.task}\n\nLÖSUNG\n${level.solution}` : level.task;
+    this.taskText.text = this.showSolution && !this.exam ? `${level.task}\n\nLÖSUNG\n${level.solution}` : level.task;
     this.topicText.position.set(pad * 2, pad * 1.7);
     this.titleText.position.set(pad * 2, pad * 1.7 + 18);
     this.taskText.position.set(pad * 2, pad * 1.7 + 50);
@@ -893,7 +917,7 @@ export class Game {
     this.inspectorText.position.set(width - w - pad * 2, pad * 1.7);
     this.panel(width - w - pad * 3, pad, w + pad * 2, this.inspectorText.height + pad * 1.4);
 
-    const common = 'H Lösung   ·   M Mathe-Overlay   ·   R Neustart   ·   Esc Menü';
+    const common = this.exam ? 'M Mathe-Overlay   ·   Esc Menü' : 'H Lösung   ·   M Mathe-Overlay   ·   R Neustart   ·   Esc Menü';
     this.helpText.text =
       this.mode === 'free'
         ? `Munition ziehen: zielen   ·   ↑ ↓ Winkel   ·   ← → Geschwindigkeit   ·   Shift: grob   ·   Leertaste: Wurf   ·   ${common}`
@@ -901,14 +925,18 @@ export class Game {
     this.helpText.position.set(width / 2, height - 10);
 
     this.bannerText.visible = this.phase === 'solved';
-    if (this.phase === 'solved') {
+    if (this.phase === 'solved' && this.exam) {
+      this.bannerText.text = '✓ Getroffen';
+      this.bannerText.position.set(width / 2, height * 0.45);
+      this.panel(width / 2 - 130, height * 0.45 - 40, 260, 80);
+    } else if (this.phase === 'solved') {
       const stars = starsFor(this.attempts);
-      const xp = stars * 10 * MODE_MULTIPLIER[this.mode];
-      const last = this.levelIndex === LEVELS.length - 1;
+      const xp = stars * 10 * this.xpMultiplier;
+      const last = this.levelIndex < 0 || this.levelIndex === LEVELS.length - 1;
       this.bannerText.text =
         `${'★ '.repeat(stars)}${'☆ '.repeat(3 - stars)}\n` +
         `Aufgabe gelöst in ${this.attempts} ${this.attempts === 1 ? 'Versuch' : 'Versuchen'}   +${xp} XP\n` +
-        (last ? 'Enter: zurück zum Menü' : 'Enter: nächste Aufgabe');
+        (level.next ? 'Enter: neue Zufallsaufgabe' : last ? 'Enter: zurück zum Menü' : 'Enter: nächste Aufgabe');
       this.bannerText.position.set(width / 2, height * 0.45);
       const bw = this.bannerText.width + 80;
       const bh = this.bannerText.height + 50;

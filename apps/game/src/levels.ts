@@ -1,5 +1,6 @@
 import { vec, type Vec2 } from '@arcforge/math';
 import type { ViewWindow } from '@arcforge/renderer';
+import type { Lesson } from './lessons';
 import { FHNW_LEVELS } from './levels-fhnw';
 
 /** The classic 36 × 18 classroom wall. */
@@ -32,6 +33,10 @@ export const AMMO: Record<AmmoKind, AmmoDef> = {
 export interface LevelDef {
   topic: string;
   title: string;
+  /** Guided walkthrough; hand-made levels look theirs up in LESSONS by title. */
+  lesson?: Lesson;
+  /** Random exercises: creates the next one of the same kind. */
+  next?: () => LevelDef;
   /** Where the exercise comes from, if it is based on course material. */
   source?: string;
   /**

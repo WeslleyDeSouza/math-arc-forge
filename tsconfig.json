@@ -13,6 +13,7 @@
     "paths": {
       "@arcforge/math": ["./libs/math/index.ts"],
       "@arcforge/physics": ["./libs/physics/index.ts"],
+      "@arcforge/learning": ["./libs/learning/index.ts"],
       "@arcforge/renderer": ["./libs/renderer/pixi/index.ts"]
     }
   },
