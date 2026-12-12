@@ -674,6 +674,7 @@ export class Interface {
 
     let read: () => Attempt;
     let launch: (attempt: Attempt) => string | null;
+    let preview: (attempt: Attempt) => string | null;
     if (kind === 'solution') {
       const lock = game.level.lockAngle;
       const angle = field('angle', 'α =', 'Winkel', lock === undefined ? undefined : String(lock));
@@ -682,12 +683,14 @@ export class Interface {
       const speed = field('speed', 'v₀ =', speedFree ? 'beliebig' : 'Geschwindigkeit');
       read = () => ({ angle: lock ?? parseNumber(angle.value), speed: speedFree && speed.value.trim() === '' ? game.level.aim.speed : parseNumber(speed.value) });
       launch = (attempt) => game.launchFromSolution(attempt.angle!, attempt.speed!);
+      preview = (attempt) => game.previewFromSolution(attempt.angle!, attempt.speed!);
     } else if (game.effectiveGravity === 0) {
       form.append(el('label', 'fx', 'f(x) ='));
       const m = field('m', '', 'm');
       const b = field('b', '· x +', 'b');
       read = () => ({ f: [0, parseNumber(m.value), parseNumber(b.value)] });
       launch = (attempt) => game.launchFromFunction(...attempt.f!);
+      preview = (attempt) => game.previewFromFunction(...attempt.f!);
     } else {
       form.append(el('label', 'fx', 'f(x) ='));
       const a = field('a', '', 'a');
@@ -695,9 +698,20 @@ export class Interface {
       const c = field('c', '· x +', 'c');
       read = () => ({ f: [parseNumber(a.value), parseNumber(b.value), parseNumber(c.value)] });
       launch = (attempt) => game.launchFromFunction(...attempt.f!);
+      preview = (attempt) => game.previewFromFunction(...attempt.f!);
     }
 
     form.append(Object.assign(el('button', 'primary', 'Werfen'), { type: 'submit' }));
+    // Trial run without a throw. It is help: a solve after it does not count as unaided.
+    if (!this.exam && game.mode !== 'free') {
+      form.append(
+        button('', '👁 Vorschau', () => {
+          const error = preview(read());
+          message.textContent = error ?? '';
+          if (!error) this.aided = true;
+        }),
+      );
+    }
     form.onsubmit = (e) => {
       e.preventDefault();
       const attempt = read();
@@ -710,7 +724,7 @@ export class Interface {
     };
     const hint =
       kind === 'solution'
-        ? 'Brüche wie 4/3 und Kommas sind erlaubt.'
+        ? 'Brüche wie 4/3 und Kommas sind erlaubt. Vorschau zeigt, wo deine Werte landen – zählt aber als Hilfe.'
         : `Ausmultiplizierte Funktionsgleichung der Flugbahn. Sie muss durch A(${num(game.level.launcher.x)} | ${num(game.level.launcher.y)}) gehen.`;
     wrapper.append(form, message, el('p', 'hint', hint));
     return wrapper;

@@ -103,6 +103,8 @@ export class Game {
   exam: string | null = null;
   /** XP factor of the current support level. */
   xpMultiplier = 1;
+  private previewOnly = false;
+  private check: { trajectory: Trajectory; started: number } | null = null;
   /** Highlights in the scene what the exercise asks for. Toggled with [G]. */
   showSought = false;
   /** True once the worked solution was opened with [H]. */
@@ -221,6 +223,7 @@ export class Game {
     this.levelIndex = index;
     this.level = level;
     this.helpUsed = false;
+    this.check = null;
 
     this.view = level.view ?? DEFAULT_VIEW;
     this.k = (this.view.xMax - this.view.xMin) / 36;
@@ -296,6 +299,7 @@ export class Game {
 
   setMode(mode: Mode): void {
     this.mode = mode;
+    this.check = null;
     this.resetAim();
     this.onChange();
   }
@@ -430,7 +434,7 @@ export class Game {
     if (speed > MAX_SPEED) return `So fest kann niemand werfen: v₀ ≤ ${MAX_SPEED}.`;
     this.aimAngle = toRadians(angle);
     this.aimSpeed = speed;
-    this.fire();
+    this.commit();
     return null;
   }
 
@@ -471,8 +475,69 @@ export class Game {
     }
     this.aimAngle = Math.atan(slope);
     this.aimSpeed = speed;
-    this.fire();
+    this.commit();
     return null;
+  }
+
+  /** Same checks as a throw, but only draws where the entered values would lead. */
+  previewFromSolution(angleDegrees: number, speed: number): string | null {
+    this.previewOnly = true;
+    try {
+      return this.launchFromSolution(angleDegrees, speed);
+    } finally {
+      this.previewOnly = false;
+    }
+  }
+
+  previewFromFunction(a: number, b: number, c: number): string | null {
+    this.previewOnly = true;
+    try {
+      return this.launchFromFunction(a, b, c);
+    } finally {
+      this.previewOnly = false;
+    }
+  }
+
+  private commit(): void {
+    if (!this.previewOnly) return this.fire();
+    this.check = { trajectory: this.aimTrajectory(), started: performance.now() };
+    if (this.mode !== 'free') this.aimSpeed = 0;
+  }
+
+  /**
+   * Animated check of entered values: the curve grows from the launch point
+   * to where it would end. At the end it shows the landing point and, for
+   * every target, the height of the curve there compared with the target.
+   */
+  private drawCheck(): void {
+    const check = this.check;
+    if (!check || this.phase !== 'aiming' || !check.trajectory.isFunctionOfX) return;
+    const g = this.mathG;
+    const cam = this.camera;
+    const f = check.trajectory.asFunction();
+    const x0 = check.trajectory.origin.x;
+    const direction = Math.sign(check.trajectory.velocity.x);
+    const edge = direction > 0 ? this.view.xMax : this.view.xMin;
+    const landing = check.trajectory.landingX(this.view.yMin) ?? edge;
+    const hit = this.predictFirstHit(f, x0, direction);
+    const end = hit && (hit.x - x0) * direction < (landing - x0) * direction ? hit.x : landing;
+
+    const progress = Math.min(1, (performance.now() - check.started) / 1100);
+    const eased = 1 - (1 - progress) ** 2;
+    const tip = x0 + (end - x0) * eased;
+    drawFunction(g, cam, (x) => f.evaluate(x), x0, tip, { color: COLOR.sought, width: 3.5, alpha: 0.95 });
+    drawMarker(g, cam, vec(tip, f.evaluate(tip)), COLOR.sought, 6);
+    if (progress < 1) return;
+
+    this.label(`Landung (${fmt(end)} | ${fmt(f.evaluate(end))})`, vec(end, f.evaluate(end)), COLOR.sought, 12, -30);
+    for (const target of this.targets.values()) {
+      const { x, y } = target.position;
+      if ((x - x0) * direction <= 0) continue;
+      const reached = (x - x0) * direction <= (end - x0) * direction;
+      const text = reached ? `f(${num(x)}) = ${fmt(f.evaluate(x))}   Ziel: ${num(y)}` : `Kurve endet vor x = ${num(x)}`;
+      this.label(text, target.position, COLOR.sought, 30, 34);
+      if (reached) drawSegment(g, cam, vec(x, f.evaluate(x)), target.position, { color: COLOR.sought, width: 2, alpha: 0.7 });
+    }
   }
 
   private aimTrajectory(): Trajectory {
@@ -491,6 +556,7 @@ export class Game {
   }
 
   private fire(): void {
+    this.check = null;
     if (this.phase !== 'aiming' || this.aimSpeed <= 0) return;
     const trajectory = this.aimTrajectory();
     const ammo = AMMO[this.ammo];
@@ -901,6 +967,7 @@ export class Game {
     this.particles.draw(cam);
     const inspector = this.showMath ? this.drawMathOverlay() : [];
     if (this.showSought && this.phase !== 'solved') this.drawSought();
+    this.drawCheck();
     for (let i = this.labelsUsed; i < this.labelPool.length; i++) this.labelPool[i].visible = false;
 
     this.renderInterface(width, height, inspector);

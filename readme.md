@@ -228,6 +228,8 @@ npm run art        # regenerate the SVG artwork
 
 The preview is active in Frei spielen and in the last phase of Lernen. Otherwise you type into the learning panel below the scene and throw with its button.
 
+Next to "Werfen", the button "👁 Vorschau" checks the entered values without throwing: the curve grows from the launch point to where it would end, with the landing point and, at each target, the height of the curve compared with the target. It counts as help, so a solve after it is not recorded as unaided, and it is not available in Prüfung.
+
 The buttons "‹ Zurück" and "Weiter ›" at the bottom left switch to the previous or next exercise; for a random exercise, "Weiter ›" generates a new one. In Lernen, a "‹ Zurück" button in the panel goes one phase or one calculation step back. In Prüfung the navigation buttons are hidden and `H`, `R` and the ammunition keys are disabled.
 
 ## Architecture
