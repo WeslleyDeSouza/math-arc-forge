@@ -14,7 +14,33 @@ export interface Option {
   feedback: string;
 }
 
+/** A small table of known values, e.g. the coordinates of two points. */
+export interface ValueTable {
+  head: string[];
+  rows: string[][];
+}
+
+/**
+ * What a solved step adds to the picture, in world coordinates:
+ * a point (e.g. the intersection S), a straight line or parabola,
+ * a slope triangle between two points, or the launch angle.
+ */
+export type Visual =
+  | { kind: 'point'; x: number; y: number; label: string }
+  | { kind: 'line'; m: number; b: number; from: number; to: number; label: string }
+  | { kind: 'parabola'; a: number; b: number; c: number; from: number; to: number; label: string }
+  | { kind: 'triangle'; from: [number, number]; to: [number, number] }
+  | { kind: 'angle'; x: number; y: number; degrees: number; label: string };
+
 export interface Step {
+  /** Drawn into the scene once the step is solved. */
+  visual?: Visual;
+  /** Why this intermediate result is needed – the goal of the step in plain words. */
+  why?: string;
+  /** The rule that is used, e.g. "m = (y_B − y_A) / (x_B − x_A)". */
+  formula?: string;
+  /** Which known values go into the rule. */
+  values?: ValueTable;
   prompt: string;
   answer: number;
   /** Accepted deviation; defaults to 0.5 % of the answer (at least 0.01). */

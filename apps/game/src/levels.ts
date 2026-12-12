@@ -2,6 +2,8 @@ import { vec, type Vec2 } from '@arcforge/math';
 import type { ViewWindow } from '@arcforge/renderer';
 import type { Lesson } from './lessons';
 import { FHNW_LEVELS } from './levels-fhnw';
+import { KURVEN_LEVELS } from './levels-kurven';
+import { OPTIMIERUNG_LEVELS } from './levels-optimierung';
 
 /** The classic 36 × 18 classroom wall. */
 export const DEFAULT_VIEW: ViewWindow = { xMin: 0, xMax: 36, yMin: 0, yMax: 18 };
@@ -56,6 +58,10 @@ export interface LevelDef {
   ammo: AmmoKind[];
   /** If set, the launch angle (degrees) is fixed and only v0 can be changed. */
   lockAngle?: number;
+  /** If set, v0 is fixed and only the angle can be changed (e.g. "which angle gives the largest range?"). */
+  lockSpeed?: number;
+  /** Strongest possible throw in this level; defaults to MAX_SPEED (e.g. "reach the target with the least speed"). */
+  maxSpeed?: number;
   /** Initial aim in free mode: angle in degrees, speed in units/s. */
   aim: { angle: number; speed: number };
   /** Solid book stacks / furniture: axis-aligned boxes given by their centre. */
@@ -66,8 +72,11 @@ export interface LevelDef {
   bullseyes: { x: number; y: number }[];
   /** Waste-paper bins: `x` is the centre of the opening, `rim` its height. Only counts from above. */
   bins: { x: number; rim: number }[];
-  /** Given functions, drawn into the coordinate system: y = a·x² + m·x + b. */
-  guides?: { label: string; a?: number; m: number; b: number; from: number; to: number }[];
+  /**
+   * Given functions, drawn into the coordinate system: y = a·x² + m·x + b,
+   * or any other function through `fn` (then a, m and b are ignored).
+   */
+  guides?: { label: string; a?: number; m: number; b: number; fn?: (x: number) => number; from: number; to: number }[];
 }
 
 const A = vec(4, 3);
@@ -247,5 +256,5 @@ export const CATEGORIES: { title: string; subtitle: string }[] = [
  * exercises come first, then the ones based on course material.
  */
 export const LEVELS: LevelDef[] = CATEGORIES.flatMap((category) =>
-  [...BASE_LEVELS, ...FHNW_LEVELS].filter((level) => level.topic === category.title),
+  [...BASE_LEVELS, ...FHNW_LEVELS, ...KURVEN_LEVELS, ...OPTIMIERUNG_LEVELS].filter((level) => level.topic === category.title),
 );

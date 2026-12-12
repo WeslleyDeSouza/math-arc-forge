@@ -9,10 +9,12 @@ import {
   type Attempt,
   type MasteryState,
   type SupportLevel,
+  type Visual,
 } from '@arcforge/learning';
 import { num, starsFor, type Game } from './game';
 import { GENERATORS, randomLevel } from './generators';
-import { LESSONS, PLANNED_SKILLS, SKILLS, type Lesson } from './lessons';
+import { ALL_LESSONS as LESSONS } from './lesson-index';
+import { PLANNED_SKILLS, SKILLS, type Lesson } from './lessons';
 import { AMMO, CATEGORIES, LEVELS, type LevelDef } from './levels';
 
 /**
@@ -73,6 +75,15 @@ const button = (className: string, text: string, onClick: () => void): HTMLButto
   node.onclick = onClick;
   return node;
 };
+/** "Spiegelung: Einfallswinkel = Ausfallswinkel" → "spiegelung-einfallswinkel-ausfallswinkel" */
+const slug = (text: string): string =>
+  text
+    .toLowerCase()
+    .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+/** Up to four decimals, no trailing zeros, Unicode minus: 0.4375, −1.3333 */
+const exact = (n: number): string => (n < 0 ? '−' : '') + String(Math.abs(Number(n.toFixed(4))));
 const clock = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
 interface ExamResult {
@@ -144,7 +155,69 @@ export class Interface {
     game.onFinished = () => this.openMenu();
     game.onSolved = (level, attempts) => this.onSolved(level, attempts);
     game.onMiss = () => this.onMiss();
-    this.openMenu();
+    if (!this.restoreFromUrl()) this.openMenu();
+  }
+
+  // ───────────────────────── address bar ─────────────────────────
+  //
+  // The current place is kept in the query string, so a reload (or a
+  // bookmark) lands in the same spot:
+  //   ?mode=learn&level=scheitelpunktform&phase=2&step=3
+  //   ?mode=train&level=zufall-lineare-funktionen
+  //   ?mode=train&topic=quadratische-funktionen     (menu open on a category)
+  // Exams are not restored: a reload must not be a way to retry a task.
+
+  private restoreFromUrl(): boolean {
+    const params = new URLSearchParams(location.search);
+    const mode = params.get('mode');
+    if (MODES.some((m) => m.id === mode)) this.uiMode = mode as UiMode;
+    const topic = CATEGORIES.findIndex((c) => slug(c.title) === params.get('topic'));
+    if (topic >= 0) this.category = topic;
+    if (params.get('input') === 'formula') this.inputKind = 'formula';
+
+    const level = params.get('level');
+    if (!level || this.uiMode === 'exam') return false;
+    const index = LEVELS.findIndex((l) => slug(l.title) === level);
+    const randomTopic = CATEGORIES.find((c) => `zufall-${slug(c.title)}` === level);
+    const random = randomTopic ? randomLevel(randomTopic.title) : null;
+    if (index < 0 && !random) return false;
+    this.startLevel(index >= 0 ? index : random!);
+
+    // Lernen: jump back to the phase and step. Earlier steps count as done.
+    const lesson = this.lesson();
+    if (this.uiMode === 'learn' && lesson) {
+      this.phase = Math.min(3, Math.max(0, Number(params.get('phase')) || 0));
+      if (this.phase >= 2) {
+        this.chosen = lesson.approach.options.findIndex((o) => o.correct);
+        this.stepIndex = Math.min(lesson.steps.length - 1, Math.max(0, (Number(params.get('step')) || 1) - 1));
+      } else if (this.phase === 1) {
+        this.chosen = null;
+      }
+      this.applyMode();
+      this.panelKey = '';
+      this.renderPanel();
+    }
+    return true;
+  }
+
+  private writeUrl(): void {
+    const params = new URLSearchParams();
+    params.set('mode', this.uiMode);
+    const game = this.game;
+    const inMenu = this.menu.classList.contains('open');
+    if (inMenu || this.exam) {
+      params.set('topic', slug(CATEGORIES[this.category].title));
+    } else {
+      params.set('level', game.levelIndex >= 0 ? slug(game.level.title) : `zufall-${slug(game.level.topic)}`);
+      if (this.uiMode === 'learn' && this.lesson()) {
+        params.set('phase', String(this.phase));
+        if (this.phase === 2) params.set('step', String(this.stepIndex + 1));
+      } else if (this.uiMode === 'train' && this.inputKind === 'formula') {
+        params.set('input', 'formula');
+      }
+    }
+    const query = `?${params}`;
+    if (location.search !== query) history.replaceState(null, '', query);
   }
 
   private lesson(): Lesson | undefined {
@@ -309,6 +382,7 @@ export class Interface {
   }
 
   private renderMenu(): void {
+    this.writeUrl();
     const card = el('div', 'menu-card');
     const head = el('header');
     const brand = el('div');
@@ -463,6 +537,8 @@ export class Interface {
 
   private renderPanel(): void {
     const game = this.game;
+    this.writeUrl();
+    game.lessonVisuals = this.solvedVisuals();
     const visible = !game.paused && this.uiMode !== 'free' && game.phase !== 'solved';
     this.panel.classList.toggle('open', visible);
     this.nav.style.display = game.paused ? 'none' : '';
@@ -543,7 +619,7 @@ export class Interface {
       body.append(...this.renderStep(lesson, next));
     } else {
       body.append(
-        el('p', 'question', 'Jetzt werfen: Trage dein Ergebnis ein. Die Vorschau ist aktiv – verändere α und v₀ mit den Pfeiltasten und beobachte, was mit der Kurve passiert.'),
+        el('p', 'question', 'Jetzt werfen: Trage dein Ergebnis ein – die Kurve in der Szene folgt deiner Eingabe sofort. Probier ruhig andere Werte aus und beobachte, was mit der Kurve passiert.'),
         this.renderAnswerForm('solution'),
       );
       if (this.note) body.append(this.renderNote());
@@ -555,6 +631,9 @@ export class Interface {
   private renderStep(lesson: Lesson, next: (label?: string) => HTMLButtonElement): HTMLElement[] {
     const step = lesson.steps[this.stepIndex];
     const nodes: HTMLElement[] = [el('p', 'progress', `Schritt ${this.stepIndex + 1} von ${lesson.steps.length}`)];
+    const soFar = this.renderSolvedSoFar(lesson);
+    if (soFar) nodes.push(soFar);
+    nodes.push(...this.renderStepContext(step));
     const advance = () => {
       this.stepSolved = false;
       this.stepTries = 0;
@@ -606,6 +685,49 @@ export class Interface {
           this.refresh();
         }),
       );
+    }
+    return nodes;
+  }
+
+  /** Pictures of the steps solved so far (Lernen, from phase 3 on). */
+  private solvedVisuals(): Visual[] {
+    const lesson = this.lesson();
+    if (this.uiMode !== 'learn' || !lesson || this.phase < 2) return [];
+    const solved = this.phase > 2 ? lesson.steps.length : this.stepIndex + (this.stepSolved ? 1 : 0);
+    return lesson.steps.slice(0, solved).flatMap((step) => (step.visual ? [step.visual] : []));
+  }
+
+  /** The results so far, as a compact list above the current step. */
+  private renderSolvedSoFar(lesson: Lesson): HTMLElement | null {
+    const solved = lesson.steps.slice(0, this.stepIndex);
+    if (solved.length === 0) return null;
+    const list = el('div', 'so-far');
+    list.append(el('small', '', 'Bisher berechnet'));
+    for (const step of solved) {
+      // "Steigung der Geraden durch A und S: m =" → "m",  "Δy = y_B − y_A =" → "Δy"
+      const name = step.prompt.replace(/\s*=\s*$/, '').split(':').pop()!.split('=')[0];
+      // Full precision: rounded intermediate results make the next step fail its tolerance.
+      list.append(el('span', '', `${name.trim()} = ${exact(step.answer)}`));
+    }
+    return list;
+  }
+
+  /** Why the step is needed, which rule is used and with which values. */
+  private renderStepContext(step: Lesson['steps'][number]): HTMLElement[] {
+    const nodes: HTMLElement[] = [];
+    if (step.why) nodes.push(el('p', 'why', step.why));
+    if (step.formula) nodes.push(el('p', 'formula', step.formula));
+    if (step.values) {
+      const table = el('table', 'values');
+      const head = el('tr');
+      for (const cell of step.values.head) head.append(el('th', '', cell));
+      table.append(head);
+      for (const row of step.values.rows) {
+        const tr = el('tr');
+        for (const cell of row) tr.append(el('td', '', cell));
+        table.append(tr);
+      }
+      nodes.push(table);
     }
     return nodes;
   }
@@ -662,7 +784,10 @@ export class Interface {
       input.placeholder = placeholder;
       input.autocomplete = 'off';
       input.value = this.typed[id] ?? '';
-      input.oninput = () => (this.typed[id] = input.value);
+      input.oninput = () => {
+        this.typed[id] = input.value;
+        liveAim();
+      };
       if (locked !== undefined) {
         input.value = locked;
         input.disabled = true;
@@ -673,6 +798,12 @@ export class Interface {
     };
 
     let read: () => Attempt;
+    // With the preview on (Lernen phase 4, Frei spielen) the curve follows the typed values.
+    const liveAim = () => {
+      if (kind !== 'solution' || game.mode !== 'free') return;
+      const attempt = read();
+      game.setAim(attempt.angle ?? NaN, Number.isFinite(attempt.speed) ? attempt.speed : undefined);
+    };
     let launch: (attempt: Attempt) => string | null;
     let preview: (attempt: Attempt) => string | null;
     if (kind === 'solution') {
@@ -680,8 +811,12 @@ export class Interface {
       const angle = field('angle', 'α =', 'Winkel', lock === undefined ? undefined : String(lock));
       form.append(el('label', '', '°'));
       const speedFree = game.effectiveGravity === 0;
-      const speed = field('speed', 'v₀ =', speedFree ? 'beliebig' : 'Geschwindigkeit');
-      read = () => ({ angle: lock ?? parseNumber(angle.value), speed: speedFree && speed.value.trim() === '' ? game.level.aim.speed : parseNumber(speed.value) });
+      const fixedSpeed = game.level.lockSpeed;
+      const speed = field('speed', 'v₀ =', speedFree ? 'beliebig' : 'Geschwindigkeit', fixedSpeed === undefined ? undefined : String(fixedSpeed));
+      read = () => ({
+        angle: lock ?? parseNumber(angle.value),
+        speed: fixedSpeed ?? (speedFree && speed.value.trim() === '' ? game.level.aim.speed : parseNumber(speed.value)),
+      });
       launch = (attempt) => game.launchFromSolution(attempt.angle!, attempt.speed!);
       preview = (attempt) => game.previewFromSolution(attempt.angle!, attempt.speed!);
     } else if (game.effectiveGravity === 0) {
@@ -724,7 +859,9 @@ export class Interface {
     };
     const hint =
       kind === 'solution'
-        ? 'Brüche wie 4/3 und Kommas sind erlaubt. Vorschau zeigt, wo deine Werte landen – zählt aber als Hilfe.'
+        ? game.mode === 'free'
+          ? 'Brüche wie 4/3 und Kommas sind erlaubt. Die Kurve folgt deiner Eingabe sofort.'
+          : 'Brüche wie 4/3 und Kommas sind erlaubt. Vorschau zeigt, wo deine Werte landen – zählt aber als Hilfe.'
         : `Ausmultiplizierte Funktionsgleichung der Flugbahn. Sie muss durch A(${num(game.level.launcher.x)} | ${num(game.level.launcher.y)}) gehen.`;
     wrapper.append(form, message, el('p', 'hint', hint));
     return wrapper;

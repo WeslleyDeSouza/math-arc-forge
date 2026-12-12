@@ -17,7 +17,8 @@ import {
 import { PhysicsWorld, RigidBody, Trajectory, gravityVector, type CollisionEvent } from '@arcforge/physics';
 import { Camera, ParticleSystem, drawFunction, drawMarker, drawSegment, type ViewWindow } from '@arcforge/renderer';
 import { Application, Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
-import { LESSONS } from './lessons';
+import type { Visual } from '@arcforge/learning';
+import { ALL_LESSONS as LESSONS } from './lesson-index';
 import { AMMO, DEFAULT_VIEW, LEVELS, type AmmoKind, type LevelDef } from './levels';
 
 // Sizes in grid units for the standard 36-unit-wide view. Levels with a
@@ -103,6 +104,8 @@ export class Game {
   exam: string | null = null;
   /** XP factor of the current support level. */
   xpMultiplier = 1;
+  /** Results of the solved lesson steps, drawn into the scene. */
+  lessonVisuals: Visual[] = [];
   private previewOnly = false;
   private check: { trajectory: Trajectory; started: number } | null = null;
   /** Highlights in the scene what the exercise asks for. Toggled with [G]. */
@@ -224,6 +227,7 @@ export class Game {
     this.level = level;
     this.helpUsed = false;
     this.check = null;
+    this.lessonVisuals = [];
 
     this.view = level.view ?? DEFAULT_VIEW;
     this.k = (this.view.xMax - this.view.xMin) / 36;
@@ -304,6 +308,20 @@ export class Game {
     this.onChange();
   }
 
+  /**
+   * Live aiming from typed values (free aiming only, where the preview is
+   * visible anyway). Values that cannot be thrown are ignored.
+   */
+  setAim(angleDegrees: number, speed?: number): void {
+    if (this.phase !== 'aiming' || this.mode !== 'free') return;
+    if (this.level.lockAngle === undefined && Number.isFinite(angleDegrees) && Math.abs(angleDegrees) < 90) {
+      this.aimAngle = toRadians(angleDegrees);
+    }
+    if (this.level.lockSpeed === undefined && speed !== undefined && Number.isFinite(speed) && speed > 0) {
+      this.aimSpeed = Math.min(speed, this.maxSpeed);
+    }
+  }
+
   toggleSought(): void {
     this.showSought = !this.showSought;
     this.onChange();
@@ -315,11 +333,16 @@ export class Game {
     this.onChange();
   }
 
+  /** Strongest possible throw in the current level. */
+  get maxSpeed(): number {
+    return Math.min(this.level.maxSpeed ?? MAX_SPEED, MAX_SPEED);
+  }
+
   private resetAim(): void {
     const level = this.level;
     if (this.mode === 'free') {
       this.aimAngle = toRadians(level.lockAngle ?? level.aim.angle);
-      this.aimSpeed = level.aim.speed;
+      this.aimSpeed = level.lockSpeed ?? level.aim.speed;
     } else {
       // Nothing is given away: the ammunition just rests in the fork.
       this.aimAngle = toRadians(level.lockAngle ?? 0);
@@ -354,7 +377,7 @@ export class Game {
       if (len < 0.15 * this.k) return;
       if (this.level.lockAngle === undefined) this.aimAngle = Math.atan2(-pull.y, -pull.x);
       const maxPull = MAX_PULL * this.k;
-      this.aimSpeed = (clamp(len, 0, maxPull) / maxPull) * MAX_SPEED;
+      this.aimSpeed = this.level.lockSpeed ?? (clamp(len, 0, maxPull) / maxPull) * this.maxSpeed;
     });
     const release = () => {
       if (!this.dragging) return;
@@ -422,7 +445,7 @@ export class Game {
       const next = Math.round((toDegrees(this.aimAngle) + degrees) * 10) / 10;
       this.aimAngle = toRadians(clamp(next, -89, 89));
     }
-    this.aimSpeed = clamp(Math.round((this.aimSpeed + speed) * 100) / 100, 1, MAX_SPEED);
+    this.aimSpeed = this.level.lockSpeed ?? clamp(Math.round((this.aimSpeed + speed) * 100) / 100, 1, this.maxSpeed);
   }
 
   /** "Lösung eingeben": launch with a typed angle (degrees) and speed. Returns an error text or null. */
@@ -430,8 +453,13 @@ export class Game {
     if (this.phase !== 'aiming') return 'Warte, bis der Wurf zu Ende ist.';
     const angle = this.level.lockAngle ?? angleDegrees;
     if (!Number.isFinite(angle) || Math.abs(angle) >= 90) return 'α muss zwischen −90° und 90° liegen.';
+    speed = this.level.lockSpeed ?? speed;
     if (!Number.isFinite(speed) || speed <= 0) return 'v₀ muss eine positive Zahl sein.';
-    if (speed > MAX_SPEED) return `So fest kann niemand werfen: v₀ ≤ ${MAX_SPEED}.`;
+    if (speed > this.maxSpeed + 1e-9) {
+      return this.level.maxSpeed === undefined
+        ? `So fest kann niemand werfen: v₀ ≤ ${MAX_SPEED}.`
+        : `In dieser Aufgabe geht höchstens v₀ = ${num(this.maxSpeed)} – suche den sparsameren Wurf.`;
+    }
     this.aimAngle = toRadians(angle);
     this.aimSpeed = speed;
     this.commit();
@@ -471,7 +499,11 @@ export class Game {
     } else {
       if (a >= 0) return 'Die Parabel muss nach unten geöffnet sein: a < 0.';
       speed = Math.sqrt(g / (-2 * a)) * Math.hypot(1, slope);
-      if (speed > MAX_SPEED) return `Diese Kurve bräuchte v₀ = ${fmt(speed)} – so fest kann niemand werfen (max. ${MAX_SPEED}).`;
+      if (speed > this.maxSpeed + 1e-9) return `Diese Kurve bräuchte v₀ = ${fmt(speed)} – erlaubt ist höchstens ${num(this.maxSpeed)}.`;
+      const fixed = this.level.lockSpeed;
+      if (fixed !== undefined && Math.abs(speed - fixed) > 0.005 * fixed) {
+        return `v₀ ist auf ${num(fixed)} fixiert, deine Kurve bräuchte aber v₀ = ${fmt(speed)}.`;
+      }
     }
     this.aimAngle = Math.atan(slope);
     this.aimSpeed = speed;
@@ -551,7 +583,7 @@ export class Game {
 
   /** Where the ammunition sits in the stretched band while aiming. */
   private restPosition(): Vec2 {
-    const pull = (this.aimSpeed / MAX_SPEED) * MAX_PULL * this.k;
+    const pull = (this.aimSpeed / this.maxSpeed) * MAX_PULL * this.k;
     return sub(this.level.launcher, vec(Math.cos(this.aimAngle) * pull, Math.sin(this.aimAngle) * pull));
   }
 
@@ -720,10 +752,11 @@ export class Game {
 
     this.drawGrid();
     for (const guide of level.guides ?? []) {
-      const fn = new QuadraticFunction(guide.a ?? 0, guide.m, guide.b);
-      drawFunction(g, cam, (x) => fn.evaluate(x), guide.from, guide.to, { color: COLOR.guide, width: 2.5, alpha: 0.9 });
+      const quadratic = new QuadraticFunction(guide.a ?? 0, guide.m, guide.b);
+      const fn = guide.fn ?? ((x: number) => quadratic.evaluate(x));
+      drawFunction(g, cam, fn, guide.from, guide.to, { color: COLOR.guide, width: 2.5, alpha: 0.9 });
       const lx = guide.from + (guide.to - guide.from) * 0.12;
-      this.label(guide.label, vec(lx, fn.evaluate(lx)), COLOR.guide, 6, -24);
+      this.label(guide.label, vec(lx, fn(lx)), COLOR.guide, 6, -24);
     }
     const origin = level.launcher;
     drawMarker(g, cam, origin, 0xffffff, 4);
@@ -876,7 +909,7 @@ export class Game {
     const mid = toRadians(sweep / 2);
     const angleText = level.lockAngle === undefined ? 'α = ?' : `α = ${num(level.lockAngle)}° (gegeben)`;
     this.label(angleText, add(origin, vec(Math.cos(mid) * radius, Math.sin(mid) * radius)), color, 10, -10);
-    if (!straight) this.label('v₀ = ?', origin, color, -70, -46);
+    if (!straight) this.label(level.lockSpeed === undefined ? 'v₀ = ?' : `v₀ = ${num(level.lockSpeed)} (gegeben)`, origin, color, -70, -46);
 
     // the points the curve has to pass through
     for (const target of this.targets.values()) {
@@ -891,6 +924,60 @@ export class Game {
     const lesson = level.lesson ?? LESSONS[level.title];
     const items = ['GESUCHT', straight ? 'f(x) = m·x + b = ?' : 'f(x) = a·x² + b·x + c = ?', ...(lesson?.sought ?? []).map((item) => `• ${item}`)];
     items.forEach((item, i) => this.label(item, anchor, color, 0, 12 + i * 19));
+  }
+
+  /** Shows what has been calculated so far: points, lines, the slope triangle, the angle. */
+  private drawLessonVisuals(): void {
+    const g = this.mathG;
+    const cam = this.camera;
+    const color = 0x86efac;
+    const latest = this.lessonVisuals.length - 1;
+    this.lessonVisuals.forEach((visual, i) => {
+      const alpha = i === latest ? 1 : 0.75;
+      switch (visual.kind) {
+        case 'point':
+          drawMarker(g, cam, vec(visual.x, visual.y), color, i === latest ? 7 : 5);
+          this.label(visual.label, vec(visual.x, visual.y), color, 12, -30);
+          break;
+        case 'line':
+        case 'parabola': {
+          const a = visual.kind === 'parabola' ? visual.a : 0;
+          const b = visual.kind === 'parabola' ? visual.b : visual.m;
+          const c = visual.kind === 'parabola' ? visual.c : visual.b;
+          const f = (x: number) => a * x * x + b * x + c;
+          drawFunction(g, cam, f, visual.from, visual.to, { color, width: 3, alpha, dashed: true });
+          const lx = visual.from + (visual.to - visual.from) * 0.55;
+          this.label(visual.label, vec(lx, f(lx)), color, 8, 8);
+          break;
+        }
+        case 'triangle': {
+          const [x1, y1] = visual.from;
+          const [x2, y2] = visual.to;
+          const corner = vec(x2, y1);
+          drawSegment(g, cam, vec(x1, y1), corner, { color, width: 2.5, alpha });
+          drawSegment(g, cam, corner, vec(x2, y2), { color, width: 2.5, alpha });
+          drawSegment(g, cam, vec(x1, y1), vec(x2, y2), { color, width: 1.5, alpha: 0.6 });
+          this.label(`Δx = ${num(x2 - x1)}`, vec((x1 + x2) / 2, y1), color, -30, 6);
+          this.label(`Δy = ${num(y2 - y1)}`, vec(x2, (y1 + y2) / 2), color, 10, -8);
+          break;
+        }
+        case 'angle': {
+          const origin = vec(visual.x, visual.y);
+          const radius = 2.6 * this.k;
+          const rad = toRadians(visual.degrees);
+          const steps = 16;
+          for (let s = 0; s < steps; s++) {
+            const a0 = (rad * s) / steps;
+            const a1 = (rad * (s + 1)) / steps;
+            drawSegment(g, cam, add(origin, vec(Math.cos(a0) * radius, Math.sin(a0) * radius)), add(origin, vec(Math.cos(a1) * radius, Math.sin(a1) * radius)), { color, width: 3, alpha });
+          }
+          drawSegment(g, cam, origin, add(origin, vec(radius * 1.5, 0)), { color, width: 1.5, alpha: 0.6 });
+          drawSegment(g, cam, origin, add(origin, vec(Math.cos(rad) * radius * 1.5, Math.sin(rad) * radius * 1.5)), { color, width: 2.5, alpha });
+          this.label(visual.label, add(origin, vec(Math.cos(rad / 2) * radius, Math.sin(rad / 2) * radius)), color, 10, -12);
+          break;
+        }
+      }
+    });
   }
 
   // ───────────────────────── rendering ─────────────────────────
@@ -968,6 +1055,7 @@ export class Game {
     const inspector = this.showMath ? this.drawMathOverlay() : [];
     if (this.showSought && this.phase !== 'solved') this.drawSought();
     this.drawCheck();
+    if (this.phase === 'aiming') this.drawLessonVisuals();
     for (let i = this.labelsUsed; i < this.labelPool.length; i++) this.labelPool[i].visible = false;
 
     this.renderInterface(width, height, inspector);

@@ -340,6 +340,54 @@ button {
   border-left: 3px solid var(--accent);
   border-radius: 4px;
 }
+.so-far {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0;
+}
+.so-far small {
+  color: #94a3b8;
+  font-size: 11px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.so-far span {
+  padding: 2px 9px;
+  color: #86efac;
+  font: 13px Consolas, 'Cascadia Mono', monospace;
+  border: 1px solid rgba(134, 239, 172, 0.5);
+  border-radius: 12px;
+}
+.why {
+  color: #e2e8f0;
+}
+.formula {
+  display: inline-block;
+  padding: 4px 12px;
+  color: #fef3c7;
+  font: 600 16px Consolas, 'Cascadia Mono', monospace;
+  background: rgba(253, 224, 71, 0.1);
+  border: 1px dashed rgba(253, 224, 71, 0.6);
+  border-radius: 6px;
+}
+.values {
+  margin: 6px 0 8px;
+  border-collapse: collapse;
+  font: 14px Consolas, 'Cascadia Mono', monospace;
+}
+.values th,
+.values td {
+  padding: 3px 14px;
+  text-align: left;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+.values th {
+  color: var(--accent);
+  font-size: 12px;
+  letter-spacing: 0.5px;
+}
 .progress {
   font-size: 12px;
   color: #94a3b8;
