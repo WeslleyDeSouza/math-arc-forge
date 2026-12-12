@@ -1,0 +1,898 @@
+import {
+  LinearFunction,
+  QuadraticFunction,
+  add,
+  clamp,
+  distance,
+  fmt,
+  intersectLineQuadratic,
+  length,
+  scale,
+  sub,
+  toDegrees,
+  toRadians,
+  vec,
+  type Vec2,
+} from '@arcforge/math';
+import { PhysicsWorld, RigidBody, Trajectory, gravityVector, type CollisionEvent } from '@arcforge/physics';
+import { Camera, ParticleSystem, drawFunction, drawMarker, drawSegment } from '@arcforge/renderer';
+import { Application, Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
+import { AMMO, LEVELS, type AmmoKind, type LevelDef } from './levels';
+
+// World (grid units)
+const WORLD_WIDTH = 36;
+const WORLD_HEIGHT = 18;
+const AMMO_RADIUS = 0.3;
+const BULLSEYE_RADIUS = 0.4;
+const BIN = { height: 1.6, topHalf: 0.75, bottomHalf: 0.5 };
+const MAX_PULL = 2.4;
+export const MAX_SPEED = 22;
+const FIXED_DT = 1 / 240;
+
+// Screen (pixels)
+const GROUND_BAND = 96;
+
+const COLOR = {
+  path: 0xffffff,
+  vertex: 0xfde047,
+  root: 0xfda4af,
+  hit: 0x67e8f9,
+  tangent: 0xbef264,
+  guide: 0xf5d0fe,
+  grid: 0xffffff,
+  panel: 0x10201e,
+  accent: 0xfde047,
+};
+
+const SANS = 'Segoe UI, system-ui, -apple-system, sans-serif';
+const MONO = 'Consolas, "Cascadia Mono", Menlo, monospace';
+
+/**
+ * How the player aims:
+ *  free     – drag / arrow keys with a live preview of the curve
+ *  solution – type α and v₀, no preview: you have to calculate
+ *  formula  – type the function f(x); the launch is derived from it
+ */
+export type Mode = 'free' | 'solution' | 'formula';
+
+export const MODE_MULTIPLIER: Record<Mode, number> = { free: 1, solution: 2, formula: 3 };
+
+export function starsFor(attempts: number): number {
+  return attempts <= 1 ? 3 : attempts <= 3 ? 2 : 1;
+}
+
+export type GameTextures = Record<
+  'classroom' | 'floor' | 'paper' | 'plane' | 'eraser' | 'bullseye' | 'bin' | 'launcher',
+  Texture
+>;
+
+interface Target {
+  sprite: Sprite;
+  isBin: boolean;
+  /** Where the sprite is anchored in the world. */
+  position: Vec2;
+}
+
+type Phase = 'aiming' | 'flying' | 'solved';
+
+export class Game {
+  private readonly world = new PhysicsWorld();
+  private readonly camera = new Camera();
+  private readonly particles = new ParticleSystem();
+
+  // ── level state ──
+  levelIndex = 0;
+  level: LevelDef = LEVELS[0];
+  phase: Phase = 'aiming';
+  attempts = 0;
+  mode: Mode = 'free';
+  ammo: AmmoKind = 'paper';
+  /** True while the menu is open: input is ignored. */
+  paused = true;
+  /** Called whenever the level, ammunition or phase changes. */
+  onChange: () => void = () => {};
+  onSolved: (levelIndex: number, attempts: number) => void = () => {};
+  /** Called when the player continues after the last level. */
+  onFinished: () => void = () => {};
+
+  private readonly blocks: RigidBody[] = [];
+  private readonly targets = new Map<RigidBody, Target>();
+  /** All bins of the level, including the ones that were already hit. */
+  private bins: Target[] = [];
+  /** Every solid line segment: cardboard ramps and the walls of the bins. */
+  private segments: { from: Vec2; to: Vec2 }[] = [];
+
+  // ── aiming & flight ──
+  private aimAngle = 0;
+  private aimSpeed = 0;
+  private dragging = false;
+  private projectile: RigidBody | null = null;
+  /** Analytic path of the current shot; only valid until the first collision. */
+  private flight: Trajectory | null = null;
+  private flightValid = false;
+  private flightTime = 0;
+  private restTime = 0;
+  private spin = 0;
+  private trail: Vec2[] = [];
+  private previousTrail: Vec2[] = [];
+
+  // ── presentation ──
+  private showMath = true;
+  private showSolution = false;
+  private accumulator = 0;
+  private clock = 0;
+  private shakeTime = 0;
+
+  private readonly backdrop: Sprite;
+  private readonly floor: Sprite;
+  private readonly launcher: Sprite;
+  private readonly ammoSprite: Sprite;
+  private readonly sceneG = new Graphics();
+  private readonly bandG = new Graphics();
+  private readonly mathG = new Graphics();
+  private readonly panelG = new Graphics();
+  private readonly bullseyeLayer = new Container();
+  private readonly binLayer = new Container();
+  private readonly labelLayer = new Container();
+  private readonly labelPool: Text[] = [];
+  private labelsUsed = 0;
+
+  private readonly titleText = this.makeText(SANS, 20, 0xffffff, 'bold');
+  private readonly topicText = this.makeText(SANS, 12, COLOR.accent, 'bold');
+  private readonly taskText = this.makeText(SANS, 14, 0xe7f0ee);
+  private readonly inspectorText = this.makeText(MONO, 14, 0xf1f5f9);
+  private readonly helpText = this.makeText(SANS, 13, 0xfef3c7);
+  private readonly bannerText = this.makeText(SANS, 30, 0xffffff, 'bold');
+
+  constructor(
+    private readonly app: Application,
+    private readonly textures: GameTextures,
+  ) {
+    this.backdrop = new Sprite(textures.classroom);
+    this.backdrop.anchor.set(0.5, 1);
+    this.floor = new Sprite(textures.floor);
+    this.launcher = new Sprite(textures.launcher);
+    this.launcher.anchor.set(0.5, 44 / 320);
+    this.ammoSprite = new Sprite(textures.paper);
+    this.ammoSprite.anchor.set(0.5, 0.5);
+    this.bannerText.anchor.set(0.5, 0.5);
+    this.bannerText.style.align = 'center';
+    this.helpText.anchor.set(0.5, 1);
+
+    app.stage.addChild(
+      this.backdrop,
+      this.floor,
+      this.sceneG,
+      this.bullseyeLayer,
+      this.launcher,
+      this.bandG,
+      this.ammoSprite,
+      this.binLayer,
+      this.particles.view,
+      this.mathG,
+      this.labelLayer,
+      this.panelG,
+      this.topicText,
+      this.titleText,
+      this.taskText,
+      this.inspectorText,
+      this.helpText,
+      this.bannerText,
+    );
+
+    this.bindInput();
+    this.loadLevel(0);
+    app.ticker.add((ticker) => this.frame(Math.min(ticker.deltaMS / 1000, 0.05)));
+  }
+
+  // ───────────────────────── level setup ─────────────────────────
+
+  loadLevel(index: number): void {
+    this.levelIndex = (index + LEVELS.length) % LEVELS.length;
+    this.level = LEVELS[this.levelIndex];
+    const level = this.level;
+
+    this.world.clear();
+    this.world.gravity = gravityVector(level.gravity);
+    this.blocks.length = 0;
+    this.bullseyeLayer.removeChildren();
+    this.binLayer.removeChildren();
+    this.targets.clear();
+    this.bins = [];
+    this.particles.clear();
+    this.projectile = null;
+    this.flight = null;
+    this.trail = [];
+    this.previousTrail = [];
+    this.attempts = 0;
+    this.phase = 'aiming';
+    this.showSolution = false;
+    this.dragging = false;
+    this.ammo = level.ammo[0];
+    this.resetAim();
+
+    const solid = (position: Vec2, shape: RigidBody['shape'], tag: string, friction = 0.5) =>
+      this.world.add(new RigidBody({ position, shape, isStatic: true, restitution: 0.2, friction, tag }));
+
+    // The floor is just a very large box whose top face is y = 0.
+    solid(vec(WORLD_WIDTH / 2, -5), { kind: 'box', width: 400, height: 10 }, 'floor', 0.7);
+
+    for (const b of level.blocks) {
+      this.blocks.push(solid(vec(b.x, b.y), { kind: 'box', width: b.w, height: b.h }, 'books'));
+    }
+
+    this.segments = [...level.ramps];
+    const sensor = (position: Vec2, radius: number) =>
+      this.world.add(new RigidBody({ position, shape: { kind: 'circle', radius }, isStatic: true, isSensor: true }));
+
+    for (const bin of level.bins) {
+      const base = bin.rim - BIN.height;
+      // A bin is three line segments; the paper can only get in from above.
+      this.segments.push(
+        { from: vec(bin.x - BIN.topHalf, bin.rim), to: vec(bin.x - BIN.bottomHalf, base) },
+        { from: vec(bin.x + BIN.topHalf, bin.rim), to: vec(bin.x + BIN.bottomHalf, base) },
+        { from: vec(bin.x - BIN.bottomHalf, base), to: vec(bin.x + BIN.bottomHalf, base) },
+      );
+      const sprite = new Sprite(this.textures.bin);
+      sprite.anchor.set(0.5, 10 / 180);
+      this.binLayer.addChild(sprite);
+      const target: Target = { sprite, isBin: true, position: vec(bin.x, bin.rim) };
+      this.bins.push(target);
+      this.targets.set(sensor(vec(bin.x, base + 0.42), 0.3), target);
+    }
+    for (const s of this.segments) solid(s.from, { kind: 'segment', end: s.to }, 'segment');
+
+    for (const b of level.bullseyes) {
+      const sprite = new Sprite(this.textures.bullseye);
+      sprite.anchor.set(0.5, 0.5);
+      this.bullseyeLayer.addChild(sprite);
+      this.targets.set(sensor(vec(b.x, b.y), BULLSEYE_RADIUS), { sprite, isBin: false, position: vec(b.x, b.y) });
+    }
+    this.onChange();
+  }
+
+  setMode(mode: Mode): void {
+    this.mode = mode;
+    this.resetAim();
+    this.onChange();
+  }
+
+  setAmmo(kind: AmmoKind): void {
+    if (this.phase !== 'aiming' || !this.level.ammo.includes(kind)) return;
+    this.ammo = kind;
+    this.onChange();
+  }
+
+  private resetAim(): void {
+    const level = this.level;
+    if (this.mode === 'free') {
+      this.aimAngle = toRadians(level.lockAngle ?? level.aim.angle);
+      this.aimSpeed = level.aim.speed;
+    } else {
+      // Nothing is given away: the ammunition just rests in the fork.
+      this.aimAngle = toRadians(level.lockAngle ?? 0);
+      this.aimSpeed = 0;
+    }
+  }
+
+  /** Gravity that actually acts on the selected ammunition. */
+  get effectiveGravity(): number {
+    return this.level.gravity * AMMO[this.ammo].gravityScale;
+  }
+
+  // ───────────────────────── input ─────────────────────────
+
+  private bindInput(): void {
+    const stage = this.app.stage;
+    stage.eventMode = 'static';
+    stage.hitArea = this.app.screen;
+
+    stage.on('pointerdown', (e) => {
+      if (this.paused) return;
+      if (this.phase === 'solved') return this.continue();
+      if (this.phase !== 'aiming' || this.mode !== 'free') return;
+      const p = this.camera.toWorld(vec(e.global.x, e.global.y));
+      if (distance(p, this.restPosition()) < 1.6 || distance(p, this.level.launcher) < 1.6) this.dragging = true;
+    });
+    stage.on('pointermove', (e) => {
+      if (!this.dragging) return;
+      const pull = sub(this.camera.toWorld(vec(e.global.x, e.global.y)), this.level.launcher);
+      const len = length(pull);
+      if (len < 0.15) return;
+      if (this.level.lockAngle === undefined) this.aimAngle = Math.atan2(-pull.y, -pull.x);
+      this.aimSpeed = (clamp(len, 0, MAX_PULL) / MAX_PULL) * MAX_SPEED;
+    });
+    const release = () => {
+      if (!this.dragging) return;
+      this.dragging = false;
+      this.fire();
+    };
+    stage.on('pointerup', release);
+    stage.on('pointerupoutside', release);
+
+    window.addEventListener('keydown', (e) => {
+      if (this.paused || e.target instanceof HTMLInputElement) return;
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
+      const step = e.shiftKey ? 10 : 1;
+      const free = this.mode === 'free';
+      switch (e.key) {
+        case 'ArrowUp':
+          return free && this.nudgeAim(0.1 * step, 0);
+        case 'ArrowDown':
+          return free && this.nudgeAim(-0.1 * step, 0);
+        case 'ArrowRight':
+          return free && this.nudgeAim(0, 0.05 * step);
+        case 'ArrowLeft':
+          return free && this.nudgeAim(0, -0.05 * step);
+        case ' ':
+          return free && this.fire();
+        case 'Enter':
+          if (this.phase === 'solved') this.continue();
+          return;
+        case '1':
+        case '2':
+        case '3':
+          return this.setAmmo(this.level.ammo[Number(e.key) - 1]);
+      }
+      switch (e.key.toLowerCase()) {
+        case 'r':
+          return this.loadLevel(this.levelIndex);
+        case 'm':
+          this.showMath = !this.showMath;
+          return;
+        case 'h':
+          this.showSolution = !this.showSolution;
+          return;
+      }
+    });
+  }
+
+  private continue(): void {
+    if (this.levelIndex === LEVELS.length - 1) this.onFinished();
+    else this.loadLevel(this.levelIndex + 1);
+  }
+
+  private nudgeAim(degrees: number, speed: number): void {
+    if (this.phase !== 'aiming') return;
+    if (this.level.lockAngle === undefined) {
+      // Work in rounded tenths of a degree so the display never shows 26.5999°.
+      const next = Math.round((toDegrees(this.aimAngle) + degrees) * 10) / 10;
+      this.aimAngle = toRadians(clamp(next, -89, 89));
+    }
+    this.aimSpeed = clamp(Math.round((this.aimSpeed + speed) * 100) / 100, 1, MAX_SPEED);
+  }
+
+  /** "Lösung eingeben": launch with a typed angle (degrees) and speed. Returns an error text or null. */
+  launchFromSolution(angleDegrees: number, speed: number): string | null {
+    if (this.phase !== 'aiming') return 'Warte, bis der Wurf zu Ende ist.';
+    const angle = this.level.lockAngle ?? angleDegrees;
+    if (!Number.isFinite(angle) || Math.abs(angle) >= 90) return 'α muss zwischen −90° und 90° liegen.';
+    if (!Number.isFinite(speed) || speed <= 0) return 'v₀ muss eine positive Zahl sein.';
+    if (speed > MAX_SPEED) return `So fest kann niemand werfen: v₀ ≤ ${MAX_SPEED}.`;
+    this.aimAngle = toRadians(angle);
+    this.aimSpeed = speed;
+    this.fire();
+    return null;
+  }
+
+  /**
+   * "Formel eingeben": the player types f(x) = a·x² + b·x + c and the launch
+   * is derived from the function alone:
+   *
+   *   the curve must pass through the launch point:   f(x0) = y0
+   *   launch slope  = f'(x0) = 2a·x0 + b              →  α = arctan f'(x0)
+   *   a = −g / (2·vx²)                                →  vx = √(g / −2a)
+   *   v0 = vx / cos α = vx · √(1 + f'(x0)²)
+   */
+  launchFromFunction(a: number, b: number, c: number): string | null {
+    if (this.phase !== 'aiming') return 'Warte, bis der Wurf zu Ende ist.';
+    if (![a, b, c].every(Number.isFinite)) return 'Bitte alle Koeffizienten als Zahl eingeben.';
+    const { x: x0, y: y0 } = this.level.launcher;
+    const g = this.effectiveGravity;
+    const f = new QuadraticFunction(a, b, c);
+
+    const atStart = f.evaluate(x0);
+    if (Math.abs(atStart - y0) > 0.05) {
+      return `Die Kurve geht nicht durch den Startpunkt: f(${fmt(x0, 0)}) = ${fmt(atStart)}, nötig ist ${fmt(y0, 0)}.`;
+    }
+    const slope = f.derivative().evaluate(x0);
+    const lock = this.level.lockAngle;
+    if (lock !== undefined && Math.abs(toDegrees(Math.atan(slope)) - lock) > 0.5) {
+      return `Der Winkel ist auf ${lock}° fixiert, deine Kurve startet aber mit ${fmt(toDegrees(Math.atan(slope)))}°.`;
+    }
+
+    let speed: number;
+    if (g === 0) {
+      if (a !== 0) return 'Ohne Schwerkraft ist die Bahn eine Gerade: a muss 0 sein.';
+      speed = this.level.aim.speed;
+    } else {
+      if (a >= 0) return 'Die Parabel muss nach unten geöffnet sein: a < 0.';
+      speed = Math.sqrt(g / (-2 * a)) * Math.hypot(1, slope);
+      if (speed > MAX_SPEED) return `Diese Kurve bräuchte v₀ = ${fmt(speed)} – so fest kann niemand werfen (max. ${MAX_SPEED}).`;
+    }
+    this.aimAngle = Math.atan(slope);
+    this.aimSpeed = speed;
+    this.fire();
+    return null;
+  }
+
+  private aimTrajectory(): Trajectory {
+    return new Trajectory({
+      origin: this.level.launcher,
+      speed: this.aimSpeed,
+      angle: this.aimAngle,
+      gravity: this.effectiveGravity,
+    });
+  }
+
+  /** Where the ammunition sits in the stretched band while aiming. */
+  private restPosition(): Vec2 {
+    const pull = (this.aimSpeed / MAX_SPEED) * MAX_PULL;
+    return sub(this.level.launcher, vec(Math.cos(this.aimAngle) * pull, Math.sin(this.aimAngle) * pull));
+  }
+
+  private fire(): void {
+    if (this.phase !== 'aiming' || this.aimSpeed <= 0) return;
+    const trajectory = this.aimTrajectory();
+    const ammo = AMMO[this.ammo];
+    this.projectile = this.world.add(
+      new RigidBody({
+        position: this.level.launcher,
+        velocity: trajectory.velocity,
+        shape: { kind: 'circle', radius: AMMO_RADIUS },
+        mass: ammo.mass,
+        restitution: ammo.restitution,
+        friction: ammo.friction,
+        gravityScale: ammo.gravityScale,
+        tag: 'ammo',
+      }),
+    );
+    this.flight = trajectory;
+    this.flightValid = true;
+    this.flightTime = 0;
+    this.restTime = 0;
+    this.attempts++;
+    this.previousTrail = this.trail;
+    this.trail = [];
+    this.phase = 'flying';
+    this.onChange();
+  }
+
+  // ───────────────────────── simulation ─────────────────────────
+
+  private frame(dt: number): void {
+    this.clock += dt;
+    this.accumulator += dt;
+    // Fixed time step: physics always advances in identical slices, so a
+    // shot behaves the same on a 60 Hz and a 144 Hz display.
+    while (this.accumulator >= FIXED_DT) {
+      this.step();
+      this.accumulator -= FIXED_DT;
+    }
+    this.particles.update(dt);
+    this.shakeTime = Math.max(0, this.shakeTime - dt);
+    this.render();
+  }
+
+  private step(): void {
+    for (const event of this.world.step(FIXED_DT)) this.onCollision(event);
+
+    const ammo = this.projectile;
+    if (!ammo) return;
+    this.flightTime += FIXED_DT;
+    this.restTime = length(ammo.velocity) < 0.25 ? this.restTime + FIXED_DT : 0;
+    this.spin += ammo.velocity.x * FIXED_DT * 1.6;
+    const p = ammo.position;
+    const outside = p.x < -6 || p.x > WORLD_WIDTH + 6 || p.y < -2 || p.y > WORLD_HEIGHT + 30;
+    if (outside || this.restTime > 0.6 || this.flightTime > 9) this.endFlight();
+  }
+
+  private onCollision(event: CollisionEvent): void {
+    const ammo = this.projectile;
+    if (ammo === null || (event.a !== ammo && event.b !== ammo)) return;
+    const other = event.a === ammo ? event.b : event.a;
+
+    if (this.targets.has(other)) return this.hitTarget(other);
+
+    if (event.impactSpeed > 0) {
+      this.flightValid = false;
+      if (event.impactSpeed > 2.5) {
+        this.shakeTime = Math.min(0.25, event.impactSpeed * 0.012);
+        this.particles.burst(event.point, [0xffffff, 0xe2e8f0, 0xbfdbfe], {
+          count: 8,
+          speed: event.impactSpeed * 0.35,
+          lifetime: 0.35,
+          size: 0.07,
+          gravity: 9.81,
+        });
+      }
+    }
+  }
+
+  private hitTarget(body: RigidBody): void {
+    const target = this.targets.get(body);
+    if (!target) return;
+    this.targets.delete(body);
+    this.world.remove(body);
+    if (!target.isBin) target.sprite.destroy();
+    this.shakeTime = 0.25;
+    // Confetti!
+    this.particles.burst(target.position, [0xfde047, 0xf472b6, 0x60a5fa, 0x4ade80, 0xffffff], {
+      count: 46,
+      speed: 8,
+      lifetime: 1.1,
+      size: 0.13,
+      gravity: 7,
+    });
+    if (this.targets.size === 0) {
+      this.phase = 'solved';
+      this.onSolved(this.levelIndex, this.attempts);
+      this.onChange();
+    }
+  }
+
+  private endFlight(): void {
+    if (this.projectile) this.world.remove(this.projectile);
+    this.projectile = null;
+    if (this.phase === 'flying') {
+      this.phase = 'aiming';
+      if (this.mode !== 'free') this.aimSpeed = 0;
+      this.onChange();
+    }
+  }
+
+  // ───────────────────────── math overlay ─────────────────────────
+
+  /**
+   * Where does the flight path first meet an obstacle? Pure function analysis:
+   * every candidate is an intersection of the parabola with a line.
+   * (The radius of the ammunition is ignored, so real impacts happen slightly earlier.)
+   */
+  private predictFirstHit(f: QuadraticFunction, x0: number, direction: number): Vec2 | null {
+    const candidates: Vec2[] = [];
+    const within = (v: number, lo: number, hi: number) => v >= Math.min(lo, hi) && v <= Math.max(lo, hi);
+
+    for (const body of this.blocks) {
+      if (body.shape.kind !== 'box') continue;
+      const left = body.position.x - body.shape.width / 2;
+      const right = body.position.x + body.shape.width / 2;
+      const bottom = body.position.y - body.shape.height / 2;
+      const top = body.position.y + body.shape.height / 2;
+      // Top and bottom faces are horizontal lines y = const.
+      for (const y of [top, bottom]) {
+        candidates.push(...intersectLineQuadratic(new LinearFunction(0, y), f).filter((p) => within(p.x, left, right)));
+      }
+      // Side faces are vertical: just evaluate f there.
+      for (const x of [left, right]) {
+        const y = f.evaluate(x);
+        if (within(y, bottom, top)) candidates.push(vec(x, y));
+      }
+    }
+
+    for (const s of this.segments) {
+      if (Math.abs(s.to.x - s.from.x) < 1e-9) {
+        const y = f.evaluate(s.from.x);
+        if (within(y, s.from.y, s.to.y)) candidates.push(vec(s.from.x, y));
+      } else {
+        const line = LinearFunction.fromPoints(s.from, s.to);
+        candidates.push(...intersectLineQuadratic(line, f).filter((p) => within(p.x, s.from.x, s.to.x)));
+      }
+    }
+
+    const ahead = candidates.filter((p) => (p.x - x0) * direction > 0.05);
+    if (ahead.length === 0) return null;
+    return ahead.reduce((best, p) => ((p.x - x0) * direction < (best.x - x0) * direction ? p : best));
+  }
+
+  private drawMathOverlay(): string[] {
+    const g = this.mathG;
+    const cam = this.camera;
+    const level = this.level;
+    const lines: string[] = [];
+
+    this.drawGrid();
+    for (const guide of level.guides ?? []) {
+      const fn = new LinearFunction(guide.m, guide.b);
+      drawFunction(g, cam, (x) => fn.evaluate(x), guide.from, guide.to, { color: COLOR.guide, width: 2.5, alpha: 0.9 });
+      const lx = guide.from + (guide.to - guide.from) * 0.12;
+      this.label(guide.label, vec(lx, fn.evaluate(lx)), COLOR.guide, 6, -24);
+    }
+    const origin = level.launcher;
+    drawMarker(g, cam, origin, 0xffffff, 4);
+    this.label(`A(${fmt(origin.x, 0)} | ${fmt(origin.y, 0)})`, origin, 0xffffff, -92, -8);
+
+    // The previous attempt stays visible, so each throw can be compared.
+    for (let i = 0; i < this.previousTrail.length; i += 2) {
+      const s = cam.toScreen(this.previousTrail[i]);
+      g.circle(s.x, s.y, 1.8).fill({ color: 0xffffff, alpha: 0.28 });
+    }
+    for (let i = 0; i < this.trail.length; i += 2) {
+      const s = cam.toScreen(this.trail[i]);
+      g.circle(s.x, s.y, 2.2).fill({ color: COLOR.vertex, alpha: 0.85 });
+    }
+
+    const aiming = this.phase === 'aiming';
+    if (aiming && this.mode !== 'free') {
+      lines.push(this.mode === 'solution' ? 'Modus: Lösung eingeben' : 'Modus: Formel eingeben');
+      lines.push('Rechne auf Papier – die Kurve');
+      lines.push('siehst du erst nach dem Wurf.');
+      return lines;
+    }
+
+    const trajectory = aiming ? this.aimTrajectory() : this.flight;
+    if (!trajectory || !trajectory.isFunctionOfX) return lines;
+
+    const f = trajectory.asFunction();
+    const df = f.derivative();
+    const x0 = trajectory.origin.x;
+    const direction = Math.sign(trajectory.velocity.x);
+    const landing = trajectory.landingX(0);
+    const edge = direction > 0 ? WORLD_WIDTH + 2 : -2;
+    const pathEnd = landing ?? edge;
+
+    lines.push(`f(x)  = ${f.toString()}`);
+    lines.push(`f'(x) = ${f.a === 0 ? fmt(df.b) : df.toString()}`);
+    lines.push(`α = ${fmt(toDegrees(Math.atan2(trajectory.velocity.y, trajectory.velocity.x)))}°    v₀ = ${fmt(length(trajectory.velocity))}`);
+    lines.push(`Steigung im Start  f'(${fmt(x0, 0)}) = ${fmt(df.evaluate(x0))}`);
+
+    if (aiming) {
+      const hit = this.predictFirstHit(f, x0, direction);
+      const solidEnd = hit && (hit.x - x0) * direction < (pathEnd - x0) * direction ? hit.x : pathEnd;
+      drawFunction(g, cam, (x) => f.evaluate(x), x0, solidEnd, { color: COLOR.path, width: 3, alpha: 0.95, dashed: true });
+      if (hit && solidEnd !== pathEnd) {
+        drawFunction(g, cam, (x) => f.evaluate(x), solidEnd, pathEnd, { color: COLOR.path, width: 1.5, alpha: 0.3, dashed: true });
+        drawMarker(g, cam, hit, COLOR.hit);
+        this.label(`P(${fmt(hit.x)} | ${fmt(hit.y)})`, hit, COLOR.hit);
+        lines.push(`Schnittpunkt   P(${fmt(hit.x)} | ${fmt(hit.y)})`);
+      }
+      // Tangent at the launch point = launch direction.
+      const slope = df.evaluate(x0);
+      const unit = scale(vec(1, slope), direction / Math.hypot(1, slope));
+      drawSegment(g, cam, origin, add(origin, scale(unit, 2.6)), { color: COLOR.tangent, width: 3 });
+    } else if (this.flightValid) {
+      drawFunction(g, cam, (x) => f.evaluate(x), x0, pathEnd, { color: COLOR.path, width: 1.5, alpha: 0.35, dashed: true });
+    }
+
+    const vertex = f.vertex();
+    if (vertex && (vertex.x - x0) * direction > 0.01 && this.phase !== 'solved') {
+      drawMarker(g, cam, vertex, COLOR.vertex);
+      this.label(`S(${fmt(vertex.x)} | ${fmt(vertex.y)})`, vertex, COLOR.vertex, -40, -30);
+      lines.push(`Scheitelpunkt  S(${fmt(vertex.x)} | ${fmt(vertex.y)})`);
+    }
+    if (landing !== null && this.phase !== 'solved') {
+      drawMarker(g, cam, vec(landing, 0), COLOR.root);
+      this.label(`N(${fmt(landing)} | 0)`, vec(landing, 0), COLOR.root, -30, 10);
+      lines.push(`Nullstelle     x = ${fmt(landing)}`);
+    }
+
+    // In flight: the tangent to the path IS the direction of the velocity.
+    const ammo = this.projectile;
+    if (ammo && length(ammo.velocity) > 0.5) {
+      const v = ammo.velocity;
+      const unit = scale(v, 1 / length(v));
+      drawSegment(g, cam, sub(ammo.position, scale(unit, 1.6)), add(ammo.position, scale(unit, 1.6)), {
+        color: COLOR.tangent,
+        width: 3,
+      });
+      lines.push('');
+      lines.push(`Position (${fmt(ammo.position.x)} | ${fmt(ammo.position.y)})   |v| = ${fmt(length(v))}`);
+      if (Math.abs(v.x) > 1e-3) {
+        const slope = v.y / v.x;
+        lines.push(`Tangente  f'(x) = vy/vx = ${fmt(slope)}   (${fmt(toDegrees(Math.atan(slope)))}°)`);
+      }
+    }
+    return lines;
+  }
+
+  private drawGrid(): void {
+    const g = this.mathG;
+    const cam = this.camera;
+    for (let x = 0; x <= WORLD_WIDTH; x += 2) {
+      drawSegment(g, cam, vec(x, 0), vec(x, WORLD_HEIGHT), { color: COLOR.grid, width: 1, alpha: x % 4 === 0 ? 0.2 : 0.09 });
+      if (x % 4 === 0) this.label(String(x), vec(x, 0), 0xfef3c7, -5, 14);
+    }
+    for (let y = 2; y <= WORLD_HEIGHT; y += 2) {
+      drawSegment(g, cam, vec(0, y), vec(WORLD_WIDTH, y), { color: COLOR.grid, width: 1, alpha: y % 4 === 0 ? 0.2 : 0.09 });
+      if (y % 4 === 0) this.label(String(y), vec(0, y), 0xfef3c7, 6, -8);
+    }
+  }
+
+  // ───────────────────────── rendering ─────────────────────────
+
+  private render(): void {
+    const { width, height } = this.app.screen;
+    const cam = this.camera;
+    cam.fit(width, height, WORLD_WIDTH, WORLD_HEIGHT, GROUND_BAND);
+    const shake = this.shakeTime * 26;
+    cam.shake = vec((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+    const m = cam.scale;
+
+    // Backdrop: the wall ends exactly on the floor line.
+    this.backdrop.position.set(width / 2, cam.groundY + 2);
+    this.backdrop.scale.set(Math.max(width / 1920, cam.groundY / 1080));
+    const floorScaleY = (GROUND_BAND + 40) / 216;
+    this.floor.position.set(0, cam.groundY - 24 * floorScaleY + cam.shake.y);
+    this.floor.width = width;
+    this.floor.height = 240 * floorScaleY;
+
+    this.sceneG.clear();
+    this.bandG.clear();
+    this.mathG.clear();
+    this.labelsUsed = 0;
+
+    for (const ramp of this.level.ramps) {
+      drawSegment(this.sceneG, cam, ramp.from, ramp.to, { color: 0x3b2413, width: 12 });
+      drawSegment(this.sceneG, cam, ramp.from, ramp.to, { color: 0xc89b6a, width: 8 });
+      drawSegment(this.sceneG, cam, ramp.from, ramp.to, { color: 0xf3dcbd, width: 2, alpha: 0.8 });
+    }
+    for (const body of this.blocks) this.drawBooks(body);
+
+    // Launcher, rubber band and ammunition
+    const origin = this.level.launcher;
+    const launcherHeight = (origin.y / (276 / 320)) * m;
+    this.launcher.height = launcherHeight;
+    this.launcher.width = launcherHeight / 2;
+    const fork = cam.toScreen(origin);
+    this.launcher.position.set(fork.x, fork.y);
+
+    const ammo = this.projectile;
+    const position = ammo ? ammo.position : this.restPosition();
+    const screen = cam.toScreen(position);
+    this.ammoSprite.texture = this.textures[this.ammo];
+    this.ammoSprite.visible = ammo !== null || this.phase === 'aiming';
+    this.ammoSprite.position.set(screen.x, screen.y);
+    // The plane is drawn larger than its collision circle so it reads as a plane.
+    this.ammoSprite.width = this.ammoSprite.height = ((AMMO_RADIUS * 2) / 88) * 160 * m * (this.ammo === 'plane' ? 1.7 : 1.15);
+    if (this.ammo === 'plane') {
+      const v = ammo?.velocity;
+      if (v && length(v) > 0.4) this.ammoSprite.rotation = -Math.atan2(v.y, v.x);
+      else if (!ammo) this.ammoSprite.rotation = -this.aimAngle;
+    } else {
+      this.ammoSprite.rotation = ammo ? this.spin : 0;
+    }
+
+    const reach = (44 / 320) * (launcherHeight / m);
+    const bandTo = ammo ? origin : position;
+    for (const side of [-1, 1]) {
+      const tip = add(origin, vec(side * reach, 0.1));
+      drawSegment(this.bandG, cam, tip, bandTo, { color: 0x422006, width: 7 });
+      drawSegment(this.bandG, cam, tip, bandTo, { color: 0xd97706, width: 4 });
+    }
+
+    if (ammo) {
+      this.trail.push(ammo.position);
+      this.particles.emit(ammo.position, scale(ammo.velocity, -0.04), 0xffffff, 0.09, 0.28);
+    }
+
+    for (const target of this.targets.values()) this.placeTarget(target);
+    for (const bin of this.bins) this.placeTarget(bin);
+
+    this.particles.draw(cam);
+    const inspector = this.showMath ? this.drawMathOverlay() : [];
+    for (let i = this.labelsUsed; i < this.labelPool.length; i++) this.labelPool[i].visible = false;
+
+    this.renderInterface(width, height, inspector);
+  }
+
+  private placeTarget(target: Target): void {
+    const m = this.camera.scale;
+    const s = this.camera.toScreen(target.position);
+    if (target.isBin) {
+      target.sprite.position.set(s.x, s.y);
+      target.sprite.width = 1.7 * m;
+      target.sprite.height = 1.8 * m;
+    } else {
+      const pulse = 1 + 0.05 * Math.sin(this.clock * 4);
+      target.sprite.position.set(s.x, s.y);
+      target.sprite.width = target.sprite.height = ((BULLSEYE_RADIUS * 2) / 108) * 160 * m * pulse;
+    }
+  }
+
+  /** A box is drawn as a stack of books; colours are derived from the body id so they stay put. */
+  private drawBooks(body: RigidBody): void {
+    if (body.shape.kind !== 'box') return;
+    const g = this.sceneG;
+    const cam = this.camera;
+    const w = body.shape.width * cam.scale;
+    const h = body.shape.height * cam.scale;
+    const { x, y } = cam.toScreen(vec(body.position.x - body.shape.width / 2, body.position.y + body.shape.height / 2));
+    const palette = [0xdc2626, 0x2563eb, 0x16a34a, 0xd97706, 0x7c3aed, 0x0891b2, 0xbe185d, 0x65a30d];
+
+    g.rect(x + 5, y + 6, w, h).fill({ color: 0x000000, alpha: 0.28 });
+    const count = Math.max(1, Math.round(body.shape.height / 0.55));
+    const bookHeight = h / count;
+    for (let i = 0; i < count; i++) {
+      const seed = (body.id * 7 + i * 13) % 97;
+      const color = palette[seed % palette.length];
+      const inset = ((seed % 5) - 2) * 0.012 * w;
+      const by = y + i * bookHeight;
+      const bw = w - Math.abs(inset) * 2;
+      const bx = x + Math.abs(inset) + inset;
+      g.roundRect(bx, by, bw, bookHeight, 3).fill({ color });
+      // pages on the right, spine highlight on the left
+      g.rect(bx + bw * 0.86, by + bookHeight * 0.16, bw * 0.14 - 2, bookHeight * 0.68).fill({ color: 0xfef9c3 });
+      g.rect(bx + bw * 0.1, by + 2, Math.max(2, bw * 0.05), bookHeight - 4).fill({ color: 0xffffff, alpha: 0.35 });
+      g.rect(bx, by + bookHeight * 0.72, bw, bookHeight * 0.28).fill({ color: 0x000000, alpha: 0.16 });
+      g.roundRect(bx, by, bw, bookHeight, 3).stroke({ width: 2, color: 0x1f2937 });
+    }
+  }
+
+  private renderInterface(width: number, height: number, inspector: string[]): void {
+    const level = this.level;
+    const pad = 16;
+    this.panelG.clear();
+
+    // Exercise panel (top left) — the "exam sheet"
+    const taskWidth = Math.min(500, width * 0.4);
+    this.topicText.text = `AUFGABE ${this.levelIndex + 1} / ${LEVELS.length}  ·  ${level.topic.toUpperCase()}`;
+    this.titleText.text = level.title;
+    this.taskText.style.wordWrap = true;
+    this.taskText.style.wordWrapWidth = taskWidth;
+    this.taskText.text = this.showSolution ? `${level.task}\n\nLÖSUNG\n${level.solution}` : level.task;
+    this.topicText.position.set(pad * 2, pad * 1.7);
+    this.titleText.position.set(pad * 2, pad * 1.7 + 18);
+    this.taskText.position.set(pad * 2, pad * 1.7 + 50);
+    this.panel(pad, pad, taskWidth + pad * 2, this.taskText.y + this.taskText.height);
+
+    // Inspector (top right)
+    const ammoLine =
+      level.ammo.length > 1
+        ? level.ammo.map((kind, i) => `${kind === this.ammo ? '▶' : ' '}[${i + 1}] ${AMMO[kind].name}`).join('  ')
+        : `Munition: ${AMMO[this.ammo].name}`;
+    const text = ['MATHEMATICAL INSPECTOR', '', ...inspector, '', ammoLine, `g = ${fmt(this.effectiveGravity, 4)}    Versuche: ${this.attempts}`];
+    this.inspectorText.text = text.join('\n');
+    const w = this.inspectorText.width;
+    this.inspectorText.position.set(width - w - pad * 2, pad * 1.7);
+    this.panel(width - w - pad * 3, pad, w + pad * 2, this.inspectorText.height + pad * 1.4);
+
+    const common = 'H Lösung   ·   M Mathe-Overlay   ·   R Neustart   ·   Esc Menü';
+    this.helpText.text =
+      this.mode === 'free'
+        ? `Munition ziehen: zielen   ·   ↑ ↓ Winkel   ·   ← → Geschwindigkeit   ·   Shift: grob   ·   Leertaste: Wurf   ·   ${common}`
+        : common;
+    this.helpText.position.set(width / 2, height - 10);
+
+    this.bannerText.visible = this.phase === 'solved';
+    if (this.phase === 'solved') {
+      const stars = starsFor(this.attempts);
+      const xp = stars * 10 * MODE_MULTIPLIER[this.mode];
+      const last = this.levelIndex === LEVELS.length - 1;
+      this.bannerText.text =
+        `${'★ '.repeat(stars)}${'☆ '.repeat(3 - stars)}\n` +
+        `Aufgabe gelöst in ${this.attempts} ${this.attempts === 1 ? 'Versuch' : 'Versuchen'}   +${xp} XP\n` +
+        (last ? 'Enter: zurück zum Menü' : 'Enter: nächste Aufgabe');
+      this.bannerText.position.set(width / 2, height * 0.45);
+      const bw = this.bannerText.width + 80;
+      const bh = this.bannerText.height + 50;
+      this.panel(width / 2 - bw / 2, height * 0.45 - bh / 2, bw, bh);
+    }
+  }
+
+  private panel(x: number, y: number, w: number, h: number): void {
+    this.panelG.roundRect(x, y, w, h, 14).fill({ color: COLOR.panel, alpha: 0.86 });
+    this.panelG.roundRect(x, y, w, h, 14).stroke({ width: 1.5, color: COLOR.accent, alpha: 0.5 });
+  }
+
+  private makeText(fontFamily: string, fontSize: number, fill: number, fontWeight: 'normal' | 'bold' = 'normal'): Text {
+    return new Text({ text: '', style: { fontFamily, fontSize, fill, fontWeight, lineHeight: Math.round(fontSize * 1.45) } });
+  }
+
+  /** A text label anchored to a world position, taken from a reusable pool. */
+  private label(text: string, world: Vec2, color: number, dx = 10, dy = -26): void {
+    let t = this.labelPool[this.labelsUsed];
+    if (!t) {
+      t = new Text({
+        text: '',
+        style: { fontFamily: MONO, fontSize: 13, fill: 0xffffff, fontWeight: 'bold', stroke: { color: 0x10201e, width: 4 } },
+      });
+      this.labelPool.push(t);
+      this.labelLayer.addChild(t);
+    }
+    this.labelsUsed++;
+    t.visible = true;
+    if (t.text !== text) t.text = text;
+    t.tint = color;
+    const s = this.camera.toScreen(world);
+    t.position.set(Math.round(s.x + dx), Math.round(s.y + dy));
+  }
+}
