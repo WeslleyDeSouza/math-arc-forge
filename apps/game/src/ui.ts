@@ -1,5 +1,4 @@
-import { fmt } from '@arcforge/math';
-import { MODE_MULTIPLIER, starsFor, type Game, type Mode } from './game';
+import { MODE_MULTIPLIER, num, starsFor, type Game, type Mode } from './game';
 import { AMMO, CATEGORIES, LEVELS } from './levels';
 
 // ───────────────────────── progress (gamification) ─────────────────────────
@@ -161,7 +160,8 @@ export class Interface {
       const done = this.progress[level.title];
       const button = el('button', 'level');
       const info = el('div');
-      info.append(el('strong', '', level.title), el('span', '', level.ammo.map((kind) => AMMO[kind].name).join(' · ')));
+      const ammo = level.ammo.map((kind) => AMMO[kind].name).join(' · ');
+      info.append(el('strong', '', level.title), el('span', '', level.source ? `${ammo}  ·  📘 ${level.source}` : ammo));
       const stars = done?.stars ?? 0;
       button.append(el('b', '', `Aufgabe ${index + 1}`), info, el('em', '', '★'.repeat(stars) + '☆'.repeat(3 - stars)));
       button.onclick = () => {
@@ -244,7 +244,7 @@ export class Interface {
     const hint =
       game.mode === 'solution'
         ? 'Berechne Abschusswinkel und -geschwindigkeit und trage sie ein. Brüche wie 4/3 sind erlaubt.'
-        : `Trage die Funktionsgleichung der Flugbahn ein (ausmultipliziert). Sie muss durch A(${fmt(game.level.launcher.x, 0)} | ${fmt(game.level.launcher.y, 0)}) gehen.`;
+        : `Trage die Funktionsgleichung der Flugbahn ein (ausmultipliziert). Sie muss durch A(${num(game.level.launcher.x)} | ${num(game.level.launcher.y)}) gehen.`;
     this.answer.replaceChildren(el('p', 'hint', hint), form, message);
   }
 }

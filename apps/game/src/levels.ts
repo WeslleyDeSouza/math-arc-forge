@@ -1,4 +1,9 @@
 import { vec, type Vec2 } from '@arcforge/math';
+import type { ViewWindow } from '@arcforge/renderer';
+import { FHNW_LEVELS } from './levels-fhnw';
+
+/** The classic 36 × 18 classroom wall. */
+export const DEFAULT_VIEW: ViewWindow = { xMin: 0, xMax: 36, yMin: 0, yMax: 18 };
 
 /** The three kinds of ammunition — each is just a different set of physics parameters. */
 export type AmmoKind = 'paper' | 'plane' | 'eraser';
@@ -27,6 +32,14 @@ export const AMMO: Record<AmmoKind, AmmoDef> = {
 export interface LevelDef {
   topic: string;
   title: string;
+  /** Where the exercise comes from, if it is based on course material. */
+  source?: string;
+  /**
+   * The visible part of the coordinate system; its bottom edge is the floor.
+   * Defaults to DEFAULT_VIEW. A smaller window makes room for small numbers
+   * (and negative coordinates) as they appear in exercises.
+   */
+  view?: ViewWindow;
   /** The exercise, as it could appear in an exam. */
   task: string;
   /** Worked solution, shown with [H]. */
@@ -48,13 +61,13 @@ export interface LevelDef {
   bullseyes: { x: number; y: number }[];
   /** Waste-paper bins: `x` is the centre of the opening, `rim` its height. Only counts from above. */
   bins: { x: number; rim: number }[];
-  /** Given functions, drawn into the coordinate system: y = m·x + b. */
-  guides?: { label: string; m: number; b: number; from: number; to: number }[];
+  /** Given functions, drawn into the coordinate system: y = a·x² + m·x + b. */
+  guides?: { label: string; a?: number; m: number; b: number; from: number; to: number }[];
 }
 
 const A = vec(4, 3);
 
-export const LEVELS: LevelDef[] = [
+const BASE_LEVELS: LevelDef[] = [
   {
     topic: 'Lineare Funktionen',
     title: 'Gerade durch zwei Punkte',
@@ -223,3 +236,11 @@ export const CATEGORIES: { title: string; subtitle: string }[] = [
   { title: 'Statistik', subtitle: 'Trefferquote, Mittelwert, Varianz, Normalverteilung' },
   { title: 'Machine Learning', subtitle: 'Ein Modell trainieren, das selbstständig zielt' },
 ];
+
+/**
+ * All levels, grouped by category. Within a category the introductory
+ * exercises come first, then the ones based on course material.
+ */
+export const LEVELS: LevelDef[] = CATEGORIES.flatMap((category) =>
+  [...BASE_LEVELS, ...FHNW_LEVELS].filter((level) => level.topic === category.title),
+);

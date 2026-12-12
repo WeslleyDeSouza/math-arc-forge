@@ -15,13 +15,12 @@ import {
   type Vec2,
 } from '@arcforge/math';
 import { PhysicsWorld, RigidBody, Trajectory, gravityVector, type CollisionEvent } from '@arcforge/physics';
-import { Camera, ParticleSystem, drawFunction, drawMarker, drawSegment } from '@arcforge/renderer';
+import { Camera, ParticleSystem, drawFunction, drawMarker, drawSegment, type ViewWindow } from '@arcforge/renderer';
 import { Application, Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
-import { AMMO, LEVELS, type AmmoKind, type LevelDef } from './levels';
+import { AMMO, DEFAULT_VIEW, LEVELS, type AmmoKind, type LevelDef } from './levels';
 
-// World (grid units)
-const WORLD_WIDTH = 36;
-const WORLD_HEIGHT = 18;
+// Sizes in grid units for the standard 36-unit-wide view. Levels with a
+// smaller view window scale them by k = view width / 36 (see `k`).
 const AMMO_RADIUS = 0.3;
 const BULLSEYE_RADIUS = 0.4;
 const BIN = { height: 1.6, topHalf: 0.75, bottomHalf: 0.5 };
@@ -46,6 +45,12 @@ const COLOR = {
 
 const SANS = 'Segoe UI, system-ui, -apple-system, sans-serif';
 const MONO = 'Consolas, "Cascadia Mono", Menlo, monospace';
+
+/** Short number for coordinates: 3, −1.5, 0.33 — no trailing zeros. */
+export function num(n: number): string {
+  const r = Math.round(n * 100) / 100;
+  return (r < 0 ? '−' : '') + String(Math.abs(r));
+}
 
 /**
  * How the player aims:
@@ -96,6 +101,11 @@ export class Game {
   onFinished: () => void = () => {};
 
   private readonly blocks: RigidBody[] = [];
+  private view: ViewWindow = DEFAULT_VIEW;
+  /** Size factor: sprites, radii and distances shrink with the view window. */
+  private k = 1;
+  /** Height of the launcher itself; anything below it is a stack of books. */
+  private poleHeight = 3;
   private readonly targets = new Map<RigidBody, Target>();
   /** All bins of the level, including the ones that were already hit. */
   private bins: Target[] = [];
@@ -192,6 +202,9 @@ export class Game {
     this.level = LEVELS[this.levelIndex];
     const level = this.level;
 
+    this.view = level.view ?? DEFAULT_VIEW;
+    this.k = (this.view.xMax - this.view.xMin) / 36;
+    const k = this.k;
     this.world.clear();
     this.world.gravity = gravityVector(level.gravity);
     this.blocks.length = 0;
@@ -215,10 +228,18 @@ export class Game {
       this.world.add(new RigidBody({ position, shape, isStatic: true, restitution: 0.2, friction, tag }));
 
     // The floor is just a very large box whose top face is y = 0.
-    solid(vec(WORLD_WIDTH / 2, -5), { kind: 'box', width: 400, height: 10 }, 'floor', 0.7);
+    const floorY = this.view.yMin;
+    solid(vec((this.view.xMin + this.view.xMax) / 2, floorY - 5), { kind: 'box', width: 400, height: 10 }, 'floor', 0.7);
 
     for (const b of level.blocks) {
       this.blocks.push(solid(vec(b.x, b.y), { kind: 'box', width: b.w, height: b.h }, 'books'));
+    }
+    // The launcher has a fixed size; if the launch point is higher, it stands on books.
+    const origin = level.launcher;
+    this.poleHeight = Math.min(origin.y - floorY, 3.47 * k);
+    const gap = origin.y - floorY - this.poleHeight;
+    if (gap > 0.05 * k) {
+      this.blocks.push(solid(vec(origin.x, floorY + gap / 2), { kind: 'box', width: 1.2 * k, height: gap }, 'books'));
     }
 
     this.segments = [...level.ramps];
@@ -226,19 +247,21 @@ export class Game {
       this.world.add(new RigidBody({ position, shape: { kind: 'circle', radius }, isStatic: true, isSensor: true }));
 
     for (const bin of level.bins) {
-      const base = bin.rim - BIN.height;
+      const base = bin.rim - BIN.height * k;
+      const top = BIN.topHalf * k;
+      const bottom = BIN.bottomHalf * k;
       // A bin is three line segments; the paper can only get in from above.
       this.segments.push(
-        { from: vec(bin.x - BIN.topHalf, bin.rim), to: vec(bin.x - BIN.bottomHalf, base) },
-        { from: vec(bin.x + BIN.topHalf, bin.rim), to: vec(bin.x + BIN.bottomHalf, base) },
-        { from: vec(bin.x - BIN.bottomHalf, base), to: vec(bin.x + BIN.bottomHalf, base) },
+        { from: vec(bin.x - top, bin.rim), to: vec(bin.x - bottom, base) },
+        { from: vec(bin.x + top, bin.rim), to: vec(bin.x + bottom, base) },
+        { from: vec(bin.x - bottom, base), to: vec(bin.x + bottom, base) },
       );
       const sprite = new Sprite(this.textures.bin);
       sprite.anchor.set(0.5, 10 / 180);
       this.binLayer.addChild(sprite);
       const target: Target = { sprite, isBin: true, position: vec(bin.x, bin.rim) };
       this.bins.push(target);
-      this.targets.set(sensor(vec(bin.x, base + 0.42), 0.3), target);
+      this.targets.set(sensor(vec(bin.x, base + 0.42 * k), 0.3 * k), target);
     }
     for (const s of this.segments) solid(s.from, { kind: 'segment', end: s.to }, 'segment');
 
@@ -246,7 +269,7 @@ export class Game {
       const sprite = new Sprite(this.textures.bullseye);
       sprite.anchor.set(0.5, 0.5);
       this.bullseyeLayer.addChild(sprite);
-      this.targets.set(sensor(vec(b.x, b.y), BULLSEYE_RADIUS), { sprite, isBin: false, position: vec(b.x, b.y) });
+      this.targets.set(sensor(vec(b.x, b.y), BULLSEYE_RADIUS * k), { sprite, isBin: false, position: vec(b.x, b.y) });
     }
     this.onChange();
   }
@@ -292,15 +315,17 @@ export class Game {
       if (this.phase === 'solved') return this.continue();
       if (this.phase !== 'aiming' || this.mode !== 'free') return;
       const p = this.camera.toWorld(vec(e.global.x, e.global.y));
-      if (distance(p, this.restPosition()) < 1.6 || distance(p, this.level.launcher) < 1.6) this.dragging = true;
+      const reach = 1.6 * this.k;
+      if (distance(p, this.restPosition()) < reach || distance(p, this.level.launcher) < reach) this.dragging = true;
     });
     stage.on('pointermove', (e) => {
       if (!this.dragging) return;
       const pull = sub(this.camera.toWorld(vec(e.global.x, e.global.y)), this.level.launcher);
       const len = length(pull);
-      if (len < 0.15) return;
+      if (len < 0.15 * this.k) return;
       if (this.level.lockAngle === undefined) this.aimAngle = Math.atan2(-pull.y, -pull.x);
-      this.aimSpeed = (clamp(len, 0, MAX_PULL) / MAX_PULL) * MAX_SPEED;
+      const maxPull = MAX_PULL * this.k;
+      this.aimSpeed = (clamp(len, 0, maxPull) / maxPull) * MAX_SPEED;
     });
     const release = () => {
       if (!this.dragging) return;
@@ -392,8 +417,8 @@ export class Game {
     const f = new QuadraticFunction(a, b, c);
 
     const atStart = f.evaluate(x0);
-    if (Math.abs(atStart - y0) > 0.05) {
-      return `Die Kurve geht nicht durch den Startpunkt: f(${fmt(x0, 0)}) = ${fmt(atStart)}, nötig ist ${fmt(y0, 0)}.`;
+    if (Math.abs(atStart - y0) > Math.max(0.01, 0.05 * this.k)) {
+      return `Die Kurve geht nicht durch den Startpunkt: f(${num(x0)}) = ${num(atStart)}, nötig ist ${num(y0)}.`;
     }
     const slope = f.derivative().evaluate(x0);
     const lock = this.level.lockAngle;
@@ -427,7 +452,7 @@ export class Game {
 
   /** Where the ammunition sits in the stretched band while aiming. */
   private restPosition(): Vec2 {
-    const pull = (this.aimSpeed / MAX_SPEED) * MAX_PULL;
+    const pull = (this.aimSpeed / MAX_SPEED) * MAX_PULL * this.k;
     return sub(this.level.launcher, vec(Math.cos(this.aimAngle) * pull, Math.sin(this.aimAngle) * pull));
   }
 
@@ -439,7 +464,7 @@ export class Game {
       new RigidBody({
         position: this.level.launcher,
         velocity: trajectory.velocity,
-        shape: { kind: 'circle', radius: AMMO_RADIUS },
+        shape: { kind: 'circle', radius: AMMO_RADIUS * this.k },
         mass: ammo.mass,
         restitution: ammo.restitution,
         friction: ammo.friction,
@@ -480,10 +505,12 @@ export class Game {
     const ammo = this.projectile;
     if (!ammo) return;
     this.flightTime += FIXED_DT;
-    this.restTime = length(ammo.velocity) < 0.25 ? this.restTime + FIXED_DT : 0;
-    this.spin += ammo.velocity.x * FIXED_DT * 1.6;
+    const k = this.k;
+    const v = this.view;
+    this.restTime = length(ammo.velocity) < 0.25 * k ? this.restTime + FIXED_DT : 0;
+    this.spin += (ammo.velocity.x * FIXED_DT * 1.6) / k;
     const p = ammo.position;
-    const outside = p.x < -6 || p.x > WORLD_WIDTH + 6 || p.y < -2 || p.y > WORLD_HEIGHT + 30;
+    const outside = p.x < v.xMin - 6 * k || p.x > v.xMax + 6 * k || p.y < v.yMin - 2 * k || p.y > v.yMax + 30 * k;
     if (outside || this.restTime > 0.6 || this.flightTime > 9) this.endFlight();
   }
 
@@ -502,8 +529,8 @@ export class Game {
           count: 8,
           speed: event.impactSpeed * 0.35,
           lifetime: 0.35,
-          size: 0.07,
-          gravity: 9.81,
+          size: 0.07 * this.k,
+          gravity: 9.81 * this.k,
         });
       }
     }
@@ -519,10 +546,10 @@ export class Game {
     // Confetti!
     this.particles.burst(target.position, [0xfde047, 0xf472b6, 0x60a5fa, 0x4ade80, 0xffffff], {
       count: 46,
-      speed: 8,
+      speed: 8 * this.k,
       lifetime: 1.1,
-      size: 0.13,
-      gravity: 7,
+      size: 0.13 * this.k,
+      gravity: 7 * this.k,
     });
     if (this.targets.size === 0) {
       this.phase = 'solved';
@@ -579,7 +606,7 @@ export class Game {
       }
     }
 
-    const ahead = candidates.filter((p) => (p.x - x0) * direction > 0.05);
+    const ahead = candidates.filter((p) => (p.x - x0) * direction > 0.05 * this.k);
     if (ahead.length === 0) return null;
     return ahead.reduce((best, p) => ((p.x - x0) * direction < (best.x - x0) * direction ? p : best));
   }
@@ -592,14 +619,14 @@ export class Game {
 
     this.drawGrid();
     for (const guide of level.guides ?? []) {
-      const fn = new LinearFunction(guide.m, guide.b);
+      const fn = new QuadraticFunction(guide.a ?? 0, guide.m, guide.b);
       drawFunction(g, cam, (x) => fn.evaluate(x), guide.from, guide.to, { color: COLOR.guide, width: 2.5, alpha: 0.9 });
       const lx = guide.from + (guide.to - guide.from) * 0.12;
       this.label(guide.label, vec(lx, fn.evaluate(lx)), COLOR.guide, 6, -24);
     }
     const origin = level.launcher;
     drawMarker(g, cam, origin, 0xffffff, 4);
-    this.label(`A(${fmt(origin.x, 0)} | ${fmt(origin.y, 0)})`, origin, 0xffffff, -92, -8);
+    this.label(`A(${num(origin.x)} | ${num(origin.y)})`, origin, 0xffffff, -92, -8);
 
     // The previous attempt stays visible, so each throw can be compared.
     for (let i = 0; i < this.previousTrail.length; i += 2) {
@@ -627,13 +654,13 @@ export class Game {
     const x0 = trajectory.origin.x;
     const direction = Math.sign(trajectory.velocity.x);
     const landing = trajectory.landingX(0);
-    const edge = direction > 0 ? WORLD_WIDTH + 2 : -2;
+    const edge = direction > 0 ? this.view.xMax + 2 * this.k : this.view.xMin - 2 * this.k;
     const pathEnd = landing ?? edge;
 
     lines.push(`f(x)  = ${f.toString()}`);
     lines.push(`f'(x) = ${f.a === 0 ? fmt(df.b) : df.toString()}`);
     lines.push(`α = ${fmt(toDegrees(Math.atan2(trajectory.velocity.y, trajectory.velocity.x)))}°    v₀ = ${fmt(length(trajectory.velocity))}`);
-    lines.push(`Steigung im Start  f'(${fmt(x0, 0)}) = ${fmt(df.evaluate(x0))}`);
+    lines.push(`Steigung im Start  f'(${num(x0)}) = ${fmt(df.evaluate(x0))}`);
 
     if (aiming) {
       const hit = this.predictFirstHit(f, x0, direction);
@@ -648,7 +675,7 @@ export class Game {
       // Tangent at the launch point = launch direction.
       const slope = df.evaluate(x0);
       const unit = scale(vec(1, slope), direction / Math.hypot(1, slope));
-      drawSegment(g, cam, origin, add(origin, scale(unit, 2.6)), { color: COLOR.tangent, width: 3 });
+      drawSegment(g, cam, origin, add(origin, scale(unit, 2.6 * this.k)), { color: COLOR.tangent, width: 3 });
     } else if (this.flightValid) {
       drawFunction(g, cam, (x) => f.evaluate(x), x0, pathEnd, { color: COLOR.path, width: 1.5, alpha: 0.35, dashed: true });
     }
@@ -670,7 +697,8 @@ export class Game {
     if (ammo && length(ammo.velocity) > 0.5) {
       const v = ammo.velocity;
       const unit = scale(v, 1 / length(v));
-      drawSegment(g, cam, sub(ammo.position, scale(unit, 1.6)), add(ammo.position, scale(unit, 1.6)), {
+      const half = 1.6 * this.k;
+      drawSegment(g, cam, sub(ammo.position, scale(unit, half)), add(ammo.position, scale(unit, half)), {
         color: COLOR.tangent,
         width: 3,
       });
@@ -684,16 +712,35 @@ export class Game {
     return lines;
   }
 
+  /** Squared-paper grid plus the coordinate axes x = 0 and y = 0 when they are in view. */
   private drawGrid(): void {
     const g = this.mathG;
     const cam = this.camera;
-    for (let x = 0; x <= WORLD_WIDTH; x += 2) {
-      drawSegment(g, cam, vec(x, 0), vec(x, WORLD_HEIGHT), { color: COLOR.grid, width: 1, alpha: x % 4 === 0 ? 0.2 : 0.09 });
-      if (x % 4 === 0) this.label(String(x), vec(x, 0), 0xfef3c7, -5, 14);
+    const { xMin, xMax, yMin, yMax } = this.view;
+    const step = this.k < 0.5 ? 1 : 2;
+    const every = 2 * step;
+    const labelY = Math.min(Math.max(0, yMin), yMax);
+    const labelX = Math.min(Math.max(0, xMin), xMax);
+    for (let x = Math.ceil(xMin / step) * step; x <= xMax; x += step) {
+      const major = x % every === 0;
+      drawSegment(g, cam, vec(x, yMin), vec(x, yMax), { color: COLOR.grid, width: 1, alpha: major ? 0.2 : 0.09 });
+      if (major && x !== 0) this.label(num(x), vec(x, labelY), 0xfef3c7, -5, 6);
     }
-    for (let y = 2; y <= WORLD_HEIGHT; y += 2) {
-      drawSegment(g, cam, vec(0, y), vec(WORLD_WIDTH, y), { color: COLOR.grid, width: 1, alpha: y % 4 === 0 ? 0.2 : 0.09 });
-      if (y % 4 === 0) this.label(String(y), vec(0, y), 0xfef3c7, 6, -8);
+    for (let y = Math.ceil(yMin / step) * step; y <= yMax; y += step) {
+      const major = y % every === 0;
+      drawSegment(g, cam, vec(xMin, y), vec(xMax, y), { color: COLOR.grid, width: 1, alpha: major ? 0.2 : 0.09 });
+      if (major && y !== 0 && y !== yMin) this.label(num(y), vec(labelX, y), 0xfef3c7, 6, -8);
+    }
+    // Axes: only drawn where the origin is part of the picture.
+    const axis = { color: 0xfef3c7, width: 2.5, alpha: 0.85 };
+    if (yMin < 0 && yMax > 0) {
+      drawSegment(g, cam, vec(xMin, 0), vec(xMax, 0), axis);
+      this.label('x', vec(xMax, 0), 0xfef3c7, -16, -24);
+    }
+    if (xMin < 0 && xMax > 0) {
+      drawSegment(g, cam, vec(0, yMin), vec(0, yMax), axis);
+      this.label('y', vec(0, yMax), 0xfef3c7, 8, 2);
+      if (yMin < 0) this.label('0', vec(0, 0), 0xfef3c7, -14, 4);
     }
   }
 
@@ -702,7 +749,8 @@ export class Game {
   private render(): void {
     const { width, height } = this.app.screen;
     const cam = this.camera;
-    cam.fit(width, height, WORLD_WIDTH, WORLD_HEIGHT, GROUND_BAND);
+    cam.fit(width, height, this.view, GROUND_BAND);
+    const k = this.k;
     const shake = this.shakeTime * 26;
     cam.shake = vec((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
     const m = cam.scale;
@@ -729,7 +777,7 @@ export class Game {
 
     // Launcher, rubber band and ammunition
     const origin = this.level.launcher;
-    const launcherHeight = (origin.y / (276 / 320)) * m;
+    const launcherHeight = (this.poleHeight / (276 / 320)) * m;
     this.launcher.height = launcherHeight;
     this.launcher.width = launcherHeight / 2;
     const fork = cam.toScreen(origin);
@@ -742,7 +790,7 @@ export class Game {
     this.ammoSprite.visible = ammo !== null || this.phase === 'aiming';
     this.ammoSprite.position.set(screen.x, screen.y);
     // The plane is drawn larger than its collision circle so it reads as a plane.
-    this.ammoSprite.width = this.ammoSprite.height = ((AMMO_RADIUS * 2) / 88) * 160 * m * (this.ammo === 'plane' ? 1.7 : 1.15);
+    this.ammoSprite.width = this.ammoSprite.height = ((AMMO_RADIUS * k * 2) / 88) * 160 * m * (this.ammo === 'plane' ? 1.7 : 1.15);
     if (this.ammo === 'plane') {
       const v = ammo?.velocity;
       if (v && length(v) > 0.4) this.ammoSprite.rotation = -Math.atan2(v.y, v.x);
@@ -754,14 +802,14 @@ export class Game {
     const reach = (44 / 320) * (launcherHeight / m);
     const bandTo = ammo ? origin : position;
     for (const side of [-1, 1]) {
-      const tip = add(origin, vec(side * reach, 0.1));
+      const tip = add(origin, vec(side * reach, 0.1 * k));
       drawSegment(this.bandG, cam, tip, bandTo, { color: 0x422006, width: 7 });
       drawSegment(this.bandG, cam, tip, bandTo, { color: 0xd97706, width: 4 });
     }
 
     if (ammo) {
       this.trail.push(ammo.position);
-      this.particles.emit(ammo.position, scale(ammo.velocity, -0.04), 0xffffff, 0.09, 0.28);
+      this.particles.emit(ammo.position, scale(ammo.velocity, -0.04), 0xffffff, 0.09 * k, 0.28);
     }
 
     for (const target of this.targets.values()) this.placeTarget(target);
@@ -779,12 +827,12 @@ export class Game {
     const s = this.camera.toScreen(target.position);
     if (target.isBin) {
       target.sprite.position.set(s.x, s.y);
-      target.sprite.width = 1.7 * m;
-      target.sprite.height = 1.8 * m;
+      target.sprite.width = 1.7 * this.k * m;
+      target.sprite.height = 1.8 * this.k * m;
     } else {
       const pulse = 1 + 0.05 * Math.sin(this.clock * 4);
       target.sprite.position.set(s.x, s.y);
-      target.sprite.width = target.sprite.height = ((BULLSEYE_RADIUS * 2) / 108) * 160 * m * pulse;
+      target.sprite.width = target.sprite.height = ((BULLSEYE_RADIUS * this.k * 2) / 108) * 160 * m * pulse;
     }
   }
 
@@ -799,7 +847,7 @@ export class Game {
     const palette = [0xdc2626, 0x2563eb, 0x16a34a, 0xd97706, 0x7c3aed, 0x0891b2, 0xbe185d, 0x65a30d];
 
     g.rect(x + 5, y + 6, w, h).fill({ color: 0x000000, alpha: 0.28 });
-    const count = Math.max(1, Math.round(body.shape.height / 0.55));
+    const count = Math.max(1, Math.round(body.shape.height / (0.55 * this.k)));
     const bookHeight = h / count;
     for (let i = 0; i < count; i++) {
       const seed = (body.id * 7 + i * 13) % 97;
