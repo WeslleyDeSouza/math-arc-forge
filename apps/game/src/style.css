@@ -408,6 +408,45 @@ button {
   border: 1px solid rgba(134, 239, 172, 0.5);
   border-radius: 12px;
 }
+.profiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.profile {
+  display: grid;
+  gap: 4px;
+  padding: 10px 14px;
+  text-align: left;
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.profile.active {
+  background: #bfdbfe;
+}
+.profile span {
+  font-size: 13px;
+}
+.key-form {
+  display: grid !important;
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+.key {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.key.wrong input {
+  border-color: #fda4af;
+  background: #ffe4e6;
+}
+.key-form button {
+  justify-self: start;
+}
 .why {
   color: #e2e8f0;
 }

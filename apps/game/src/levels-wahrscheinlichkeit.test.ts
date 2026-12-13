@@ -255,7 +255,7 @@ describe('Wahrscheinlichkeitsrechnung: the probabilities', () => {
     expect(distributionStandardDeviation(d)).toBeCloseTo(WHEEL_SD, 12);
     expect(expectedValue(d) - WHEEL.stake).toBeCloseTo(-1, 12);
     const l = level('Glücksrad');
-    expect(l.bullseyes[0]).toEqual({ x: WHEEL_E, y: WHEEL_SD });
+    expect(l.bullseyes[0]).toMatchObject({ x: WHEEL_E, y: WHEEL_SD });
     const { f } = WAHRSCHEINLICHKEIT_LESSONS['Glücksrad'].expected;
     expect(-f[1] / (2 * f[0])).toBeCloseTo(WHEEL_E, 9);
     expect(evalF(f, WHEEL_E)).toBeCloseTo(WHEEL_SD, 9);
@@ -267,7 +267,7 @@ describe('Wahrscheinlichkeitsrechnung: the probabilities', () => {
     expect(SCANNER_POSTERIOR).toBeCloseTo(0.4, 12);
     const b = level('Bayes: Alarm im Prüfgerät').bullseyes[0];
     expect(b.y / b.x).toBeCloseTo(SCANNER_POSTERIOR, 12);
-    expect(b).toEqual({ x: SCANNER_SCALE * SCANNER_ALARM, y: SCANNER_SCALE * SCANNER_BOTH });
+    expect(b).toMatchObject({ x: SCANNER_SCALE * SCANNER_ALARM, y: SCANNER_SCALE * SCANNER_BOTH });
     // seeded Monte-Carlo of the factory: share of defective parts among the alarms
     const random = mulberry32(11);
     let alarms = 0;
@@ -290,7 +290,7 @@ describe('Wahrscheinlichkeitsrechnung: the probabilities', () => {
     expect(FREE_THROWS_AT_LEAST).toBeCloseTo(binomialPmf(n, p, 8) + binomialPmf(n, p, 9) + binomialPmf(n, p, 10), 12);
     expect(FREE_THROWS_AT_LEAST).toBeCloseTo(1 - binomialCdf(n, p, 7), 12);
     const l = level('Zehn Freiwürfe');
-    expect(l.bullseyes[0]).toEqual({ x: k, y: FREE_THROWS_Y });
+    expect(l.bullseyes[0]).toMatchObject({ x: k, y: FREE_THROWS_Y });
     // every other bar is pinned, the one at k is missing
     expect(l.points!.map((pt) => pt.x)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 9, 10]);
     for (const pt of l.points!) expect(pt.y).toBeCloseTo(20 * binomialPmf(n, p, pt.x), 12);

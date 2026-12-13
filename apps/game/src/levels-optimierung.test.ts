@@ -209,7 +209,7 @@ describe('Optimierung: the optimisation claims', () => {
     const { f } = OPTIMIERUNG_LESSONS.Gewinnmaximum.expected;
     expect(-f[1] / (2 * f[0])).toBeCloseTo(10, 9);
     expect(evalF(f, 10)).toBeCloseTo(6, 9);
-    expect(level('Gewinnmaximum').bullseyes[0]).toEqual({ x: 10, y: 6 });
+    expect(level('Gewinnmaximum').bullseyes[0]).toMatchObject({ x: 10, y: 6 });
     // the guide is G itself
     expect(level('Gewinnmaximum').guides?.[0].fn?.(7)).toBeCloseTo(profit(7), 12);
   });
@@ -236,7 +236,7 @@ describe('Optimierung: the optimisation claims', () => {
     expect(best.x).toBeCloseTo(6, 3);
     expect(best.y).toBeCloseTo(96, 6);
     const corners = level('Grösstes Plakat unter dem Bogen').bullseyes;
-    expect(corners).toEqual([
+    expect(corners).toMatchObject([
       { x: 14, y: arch(14) },
       { x: 26, y: arch(26) },
     ]);

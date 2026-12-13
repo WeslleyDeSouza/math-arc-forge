@@ -354,8 +354,8 @@ describe('Statistik: the statistics claims, recomputed by hand', () => {
     const l = level('Regressionsflug');
     expect(l.gravity).toBe(0);
     expect(l.launcher).toEqual({ x: 0, y: AD_LINE.intercept });
-    expect(l.bullseyes[0]).toEqual({ x: sx / n, y: sy / n });
-    expect(l.bullseyes[1]).toEqual({ x: AD_FORECAST_X, y: 3.75 + 0.75 * AD_FORECAST_X });
+    expect(l.bullseyes[0]).toMatchObject({ x: sx / n, y: sy / n });
+    expect(l.bullseyes[1]).toMatchObject({ x: AD_FORECAST_X, y: 3.75 + 0.75 * AD_FORECAST_X });
     expect(AD_FORECAST_X).toBeGreaterThan(Math.max(...AD_X)); // a real extrapolation
     expect(l.points).toEqual(AD_X.map((x, i) => ({ x, y: AD_Y[i] })));
   });

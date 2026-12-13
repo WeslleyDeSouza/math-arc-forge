@@ -22,6 +22,7 @@ import type { Visual } from '@arcforge/learning';
 import { landingDistribution, sampleWind, simulateLandings, touchdownX, zoneAt, zoneProbability } from './chance';
 import { ALL_LESSONS as LESSONS } from './lesson-index';
 import { AMMO, DEFAULT_VIEW, LEVELS, type AmmoKind, type LevelDef } from './levels';
+import { isShown, type Classified } from './visibility';
 
 // Sizes in grid units for the standard 36-unit-wide view. Levels with a
 // smaller view window scale them by k = view width / 36 (see `k`).
@@ -82,6 +83,10 @@ interface Target {
   isBin: boolean;
   /** Where the sprite is anchored in the world. */
   position: Vec2;
+  /** Its position is a calculated result: hidden unless sought objects may be shown. */
+  sought: boolean;
+  /** Already hit: a hit reveals even a hidden target. */
+  hit: boolean;
 }
 
 type Phase = 'aiming' | 'flying' | 'solved';
@@ -115,6 +120,12 @@ export class Game {
   private check: { trajectory: Trajectory; started: number } | null = null;
   /** Highlights in the scene what the exercise asks for. Toggled with [G]. */
   showSought = false;
+  /**
+   * May objects marked as sought (a target on the vertex, a marker at x̄ …) be
+   * drawn? Set by the interface from the support level (see visibility.ts).
+   * Hidden objects stay physical; once the exercise is solved all are drawn.
+   */
+  revealSought = true;
   /** True once the worked solution was opened with [H]. */
   helpUsed = false;
   /** Called when the player continues after the last level. */
@@ -316,7 +327,7 @@ export class Game {
       const sprite = new Sprite(this.textures.bin);
       sprite.anchor.set(0.5, 10 / 180);
       this.binLayer.addChild(sprite);
-      const target: Target = { sprite, isBin: true, position: vec(bin.x, bin.rim) };
+      const target: Target = { sprite, isBin: true, position: vec(bin.x, bin.rim), sought: bin.sought ?? false, hit: false };
       this.bins.push(target);
       this.targets.set(sensor(vec(bin.x, base + 0.42 * k), 0.3 * k), target);
     }
@@ -326,7 +337,7 @@ export class Game {
       const sprite = new Sprite(this.textures.bullseye);
       sprite.anchor.set(0.5, 0.5);
       this.bullseyeLayer.addChild(sprite);
-      this.targets.set(sensor(vec(b.x, b.y), BULLSEYE_RADIUS * k), { sprite, isBin: false, position: vec(b.x, b.y) });
+      this.targets.set(sensor(vec(b.x, b.y), BULLSEYE_RADIUS * k), { sprite, isBin: false, position: vec(b.x, b.y), sought: b.sought ?? false, hit: false });
     }
     this.onChange();
   }
@@ -653,6 +664,7 @@ export class Game {
 
     this.label(`Landung (${fmt(end)} | ${fmt(f.evaluate(end))})`, vec(end, f.evaluate(end)), COLOR.sought, 14, 4);
     for (const target of this.targets.values()) {
+      if (!this.targetShown(target)) continue;
       const { x, y } = target.position;
       if ((x - x0) * direction <= 0) continue;
       const reached = (x - x0) * direction <= (end - x0) * direction;
@@ -804,6 +816,7 @@ export class Game {
     if (!target) return;
     this.targets.delete(body);
     this.world.remove(body);
+    target.hit = true;
     if (!target.isBin) target.sprite.destroy();
     this.confetti(target.position);
     this.checkSolved();
@@ -890,7 +903,7 @@ export class Game {
     const lines: string[] = [];
 
     this.drawGrid();
-    for (const guide of level.guides ?? []) {
+    for (const guide of (level.guides ?? []).filter((item) => this.shown(item))) {
       const quadratic = new QuadraticFunction(guide.a ?? 0, guide.m, guide.b);
       const fn = guide.fn ?? ((x: number) => quadratic.evaluate(x));
       drawFunction(g, cam, fn, guide.from, guide.to, { color: COLOR.guide, width: 2.5, alpha: 0.9 });
@@ -1050,13 +1063,14 @@ export class Game {
     this.label(angleText, add(origin, vec(Math.cos(mid) * radius, Math.sin(mid) * radius)), color, 10, -10);
     if (!straight) this.label(level.lockSpeed === undefined ? 'v₀ = ?' : `v₀ = ${num(level.lockSpeed)} (gegeben)`, origin, color, -70, -46);
 
-    // the points the curve has to pass through
+    // the points the curve has to pass through – only where their position is given
     for (const target of this.targets.values()) {
+      if (!this.targetShown(target)) continue;
       const s = cam.toScreen(target.position);
       g.circle(s.x, s.y, 26 + 6 * pulse).stroke({ width: 3, color, alpha: pulse });
       this.label(`Ziel (${num(target.position.x)} | ${num(target.position.y)})`, target.position, color, 30, 14);
     }
-    for (const zone of level.zones ?? []) {
+    for (const zone of (level.zones ?? []).filter((item) => this.shown(item))) {
       const middle = vec((zone.from + zone.to) / 2, this.view.yMin);
       drawSegment(g, cam, vec(zone.from, this.view.yMin), vec(zone.to, this.view.yMin), { color, width: 6, alpha: pulse });
       this.label(`Landezone ${num(zone.from)} ≤ x ≤ ${num(zone.to)}`, middle, color, -70, -40);
@@ -1209,7 +1223,23 @@ export class Game {
     this.renderInterface(width, height, inspector);
   }
 
+  /** May sought objects be drawn right now? Always once the exercise is solved. */
+  private get soughtShown(): boolean {
+    return this.revealSought || this.phase === 'solved';
+  }
+
+  /** Is a level object (guide, marker, point, zone) drawn? */
+  private shown(object: Classified): boolean {
+    return isShown(object, this.soughtShown);
+  }
+
+  /** A hidden target becomes visible once it is hit. */
+  private targetShown(target: Target): boolean {
+    return target.hit || isShown(target, this.soughtShown);
+  }
+
   private placeTarget(target: Target): void {
+    target.sprite.visible = this.targetShown(target);
     const m = this.camera.scale;
     const s = this.camera.toScreen(target.position);
     if (target.isBin) {
@@ -1229,7 +1259,7 @@ export class Game {
     const cam = this.camera;
     const floor = this.view.yMin;
     const zones = this.level.zones ?? [];
-    for (const zone of zones) {
+    for (const zone of zones.filter((item) => this.shown(item))) {
       const top = cam.toScreen(vec(zone.from, floor + 0.3 * this.k));
       const bottom = cam.toScreen(vec(zone.to, floor));
       g.rect(top.x, top.y, bottom.x - top.x, bottom.y - top.y).fill({ color: 0x4ade80, alpha: 0.35 }).stroke({ width: 2, color: 0x86efac });
@@ -1307,19 +1337,13 @@ export class Game {
     return lines;
   }
 
-  /** A box is drawn as a stack of books; colours are derived from the body id so they stay put. */
   /**
-   * Marker lines name results (median, fences …). Without guidance they would
-   * give the answer away, so the UI hides them in Trainieren and Prüfung
-   * until the exercise is solved.
+   * Vertical marker lines x = const (median, quartiles, fences), dashed.
+   * Markers that name a result are sought and follow `revealSought`.
    */
-  showMarkers = true;
-
-  /** Vertical marker lines x = const (median, quartiles, fences), dashed. */
   private drawMarkers(): void {
-    if (!this.showMarkers && this.phase !== 'solved') return;
     const { yMin, yMax } = this.view;
-    for (const marker of this.level.markers ?? []) {
+    for (const marker of (this.level.markers ?? []).filter((item) => this.shown(item))) {
       const dash = 0.35 * this.k;
       for (let y = yMin; y < yMax; y += 2 * dash) {
         drawSegment(this.sceneG, this.camera, vec(marker.x, y), vec(marker.x, Math.min(y + dash, yMax)), { color: 0xf5d0fe, width: 2, alpha: 0.8 });
@@ -1331,7 +1355,7 @@ export class Game {
   /** Data points as pins on the wall: a coloured head with a small shadow. */
   private drawDataPoints(): void {
     const g = this.sceneG;
-    for (const point of this.level.points ?? []) {
+    for (const point of (this.level.points ?? []).filter((item) => this.shown(item))) {
       const s = this.camera.toScreen(vec(point.x, point.y));
       g.circle(s.x + 2, s.y + 3, 6).fill({ color: 0x000000, alpha: 0.25 });
       g.circle(s.x, s.y, 6).fill({ color: 0x38bdf8 }).stroke({ width: 2, color: 0x0c4a6e });
@@ -1340,6 +1364,7 @@ export class Game {
     }
   }
 
+  /** A box is drawn as a stack of books; colours are derived from the body id so they stay put. */
   private drawBooks(body: RigidBody): void {
     if (body.shape.kind !== 'box') return;
     const g = this.sceneG;

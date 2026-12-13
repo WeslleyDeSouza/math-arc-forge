@@ -34,6 +34,13 @@ export const AMMO: Record<AmmoKind, AmmoDef> = {
  * Every level is an exam exercise ("Prüfungsaufgabe"): the numbers are chosen
  * so that solving the exercise on paper yields the launch parameters.
  * Coordinates are in grid units (Längeneinheiten).
+ *
+ * Given vs. sought: every world object is GIVEN by default – its position is
+ * stated in the task (or it is data, a drawn diagram …) and it is always
+ * visible. An object marked `sought: true` sits where a quantity the learner
+ * has to calculate puts it (a vertex, an intersection, x̄ …). Drawing it would
+ * give the answer away, so it is hidden depending on the support level (see
+ * visibility.ts); it stays physical, so a hit still counts.
  */
 export interface LevelDef {
   topic: string;
@@ -72,21 +79,21 @@ export interface LevelDef {
   /** Solid sloped surfaces (cardboard). */
   ramps: { from: Vec2; to: Vec2 }[];
   /** Target stickers: hit them anywhere. */
-  bullseyes: { x: number; y: number }[];
+  bullseyes: { x: number; y: number; sought?: boolean }[];
   /**
    * Data points pinned to the wall (e.g. a scatter plot for regression, the
    * values of a sample). Drawn always, not solid. Optional label per point.
    */
-  points?: { x: number; y: number; label?: string }[];
+  points?: { x: number; y: number; label?: string; sought?: boolean }[];
   /** Dashed vertical lines x = const, e.g. median, quartiles, outlier fences. */
-  markers?: { x: number; label: string }[];
+  markers?: { x: number; label: string; sought?: boolean }[];
   /** Waste-paper bins: `x` is the centre of the opening, `rim` its height. Only counts from above. */
-  bins: { x: number; rim: number }[];
+  bins: { x: number; rim: number; sought?: boolean }[];
   /**
    * Given functions, drawn into the coordinate system: y = a·x² + m·x + b,
    * or any other function through `fn` (then a, m and b are ignored).
    */
-  guides?: { label: string; a?: number; m: number; b: number; fn?: (x: number) => number; from: number; to: number }[];
+  guides?: { label: string; a?: number; m: number; b: number; fn?: (x: number) => number; from: number; to: number; sought?: boolean }[];
   /**
    * Random horizontal wind: each throw draws its own constant acceleration
    * W ~ N(mean, sd²) from a seeded generator and feels it until its first
@@ -141,7 +148,7 @@ const BASE_LEVELS: LevelDef[] = [
     aim: { angle: 45, speed: 12 },
     blocks: [],
     ramps: [],
-    bullseyes: [{ x: 20, y: 10 }],
+    bullseyes: [{ x: 20, y: 10, sought: true }],
     bins: [],
     guides: [
       { label: 'g(x) = 0.25x + 5', m: 0.25, b: 5, from: 0, to: 36 },

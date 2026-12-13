@@ -146,8 +146,8 @@ describe('Kurvendiskussion: mathematical claims', () => {
     for (const x of [-3, 0.5, 7]) expect(x ** 3 - 3 * x ** 2 - 4 * x + 12).toBeCloseTo((x - 2) * (x * x - x - 6), 10);
     const lvl = level('Nullstellen eines Polynoms 3. Grades');
     expect(lvl.launcher.x).toBe(-2);
-    expect(lvl.bins[0]).toEqual({ x: 3, rim: p(3) });
-    expect(lvl.bullseyes[0]).toEqual({ x: 0, y: p(0) });
+    expect(lvl.bins[0]).toMatchObject({ x: 3, rim: p(3) });
+    expect(lvl.bullseyes[0]).toMatchObject({ x: 0, y: p(0) });
   });
 
   it('Hoch- und Tiefpunkt', () => {
@@ -162,8 +162,8 @@ describe('Kurvendiskussion: mathematical claims', () => {
     for (const x of [-5, 1, 6]) expect(p(x)).toBeCloseTo(-0.125 * (x + 2) ** 2 * (x - 4), 10);
     const lvl = level('Hoch- und Tiefpunkt');
     expect(lvl.launcher).toMatchObject({ x: -2, y: 0 });
-    expect(lvl.bullseyes[0]).toEqual({ x: 2, y: 4 });
-    expect(lvl.bins[0]).toEqual({ x: 4, rim: 0 });
+    expect(lvl.bullseyes[0]).toMatchObject({ x: 2, y: 4 });
+    expect(lvl.bins[0]).toMatchObject({ x: 4, rim: 0 });
   });
 
   it('Wendepunkt und Wendetangente', () => {
@@ -183,7 +183,7 @@ describe('Kurvendiskussion: mathematical claims', () => {
     expect(p(2) - m * 2).toBeCloseTo(0, 6); // t goes through the origin
     const lesson = KURVEN_LESSONS['Wendepunkt und Wendetangente'];
     expect(lesson.expected.f[1]).toBeCloseTo(m, 6);
-    expect(level('Wendepunkt und Wendetangente').bullseyes).toEqual([
+    expect(level('Wendepunkt und Wendetangente').bullseyes).toMatchObject([
       { x: 2, y: 3 },
       { x: 4, y: 1.5 * 4 },
     ]);
@@ -234,6 +234,6 @@ describe('Kurvendiskussion: mathematical claims', () => {
     for (let x = 0.1; x < 4; x += 0.1) expect(a * x * x + b * x + c).toBeGreaterThan(p(x));
     const lvl = level('Steckbriefaufgabe: Achterbahn');
     expect(lvl.launcher).toMatchObject({ x: 0, y: 4 });
-    expect(lvl.bins[0]).toEqual({ x: 4, rim: 0 });
+    expect(lvl.bins[0]).toMatchObject({ x: 4, rim: 0 });
   });
 });

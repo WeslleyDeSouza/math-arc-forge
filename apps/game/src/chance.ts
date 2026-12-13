@@ -23,6 +23,8 @@ export interface Zone {
   from: number;
   to: number;
   label?: string;
+  /** The zone's position is a calculated result (see LevelDef: given vs. sought). */
+  sought?: boolean;
 }
 
 /** The zone that contains x, if any. */

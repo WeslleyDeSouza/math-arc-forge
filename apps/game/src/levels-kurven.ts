@@ -78,8 +78,8 @@ export const KURVEN_LEVELS: LevelDef[] = [
     aim: { angle: 45, speed: 6 },
     blocks: [binStand(3, 0, VIEW_N)],
     ramps: [],
-    bullseyes: [{ x: 0, y: 3 }],
-    bins: [{ x: 3, rim: 0 }],
+    bullseyes: [{ x: 0, y: 3, sought: true }],
+    bins: [{ x: 3, rim: 0, sought: true }],
     guides: [{ label: 'p(x) = 0.25x³ − 0.75x² − x + 3', m: 0, b: 0, fn: KURVEN_CUBICS.nullstellen, from: -2.15, to: 3.6 }],
   },
   {
@@ -104,8 +104,8 @@ export const KURVEN_LEVELS: LevelDef[] = [
     aim: { angle: 45, speed: 7 },
     blocks: [binStand(4, 0, VIEW_E)],
     ramps: [],
-    bullseyes: [{ x: 2, y: 4 }],
-    bins: [{ x: 4, rim: 0 }],
+    bullseyes: [{ x: 2, y: 4, sought: true }],
+    bins: [{ x: 4, rim: 0, sought: true }],
     guides: [{ label: 'p(x) = −0.125x³ + 1.5x + 2', m: 0, b: 0, fn: KURVEN_CUBICS.extrema, from: -3.3, to: 4.4 }],
   },
   {
@@ -131,8 +131,8 @@ export const KURVEN_LEVELS: LevelDef[] = [
     blocks: [],
     ramps: [],
     bullseyes: [
-      { x: 2, y: 3 },
-      { x: 4, y: 6 },
+      { x: 2, y: 3, sought: true },
+      { x: 4, y: 6, sought: true },
     ],
     bins: [],
     guides: [{ label: 'p(x) = −0.125x³ + 0.75x² + 1', m: 0, b: 0, fn: KURVEN_CUBICS.wendepunkt, from: -1.2, to: 6.2 }],
@@ -163,6 +163,7 @@ export const KURVEN_LEVELS: LevelDef[] = [
       {
         x: W_STEEP.x + TUBE_TARGET / Math.hypot(1, W_SLOPE),
         y: W_STEEP.y + (W_SLOPE * TUBE_TARGET) / Math.hypot(1, W_SLOPE),
+        sought: true,
       },
     ],
     bins: [],
@@ -192,7 +193,7 @@ export const KURVEN_LEVELS: LevelDef[] = [
     blocks: [binStand(4, 0, VIEW_B)],
     ramps: [],
     bullseyes: [],
-    bins: [{ x: 4, rim: 0 }],
+    bins: [{ x: 4, rim: 0, sought: true }],
     guides: [{ label: 'p(x) = ?  (bis W gezeichnet)', m: 0, b: 0, fn: KURVEN_CUBICS.steckbrief, from: -1.6, to: 2.1 }],
   },
 ];

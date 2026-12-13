@@ -44,6 +44,12 @@ export const SKILLS: Skill[] = [
   'Wahrscheinlichkeit & Verteilungen',
 ];
 
+/**
+ * Skills that are about operating the simulation rather than the exam
+ * curriculum. In the student profile they are neither asked nor measured.
+ */
+export const PHYSICS_SKILLS: Skill[] = ['Wurfparabel (α, v₀)', 'Spiegelung'];
+
 /** Topics of the module that have no exercises yet. */
 export const PLANNED_SKILLS = ['Funktionsscharen & Ortskurven', 'Machine Learning'];
 

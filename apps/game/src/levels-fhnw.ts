@@ -79,7 +79,7 @@ export const FHNW_LEVELS: LevelDef[] = [
     aim: { angle: 60, speed: 6 },
     blocks: [],
     ramps: [],
-    bullseyes: [{ x: 2, y: 5 }],
+    bullseyes: [{ x: 2, y: 5, sought: true }],
     bins: [],
     guides: [
       { label: 'f₁: y = 2x + 1', m: 2, b: 1, from: -1, to: 3.5 },
@@ -158,8 +158,8 @@ export const FHNW_LEVELS: LevelDef[] = [
     blocks: [],
     ramps: tube(TANGENT_POINT, -2, 0.15, 0.25, 0.6),
     bullseyes: [
-      { x: 2, y: 1 },
-      { x: 3 + 0.35 / Math.sqrt(5), y: (-2 * 0.35) / Math.sqrt(5) },
+      { x: 2, y: 1, sought: true },
+      { x: 3 + 0.35 / Math.sqrt(5), y: (-2 * 0.35) / Math.sqrt(5), sought: true },
     ],
     bins: [],
   },
@@ -182,7 +182,7 @@ export const FHNW_LEVELS: LevelDef[] = [
     aim: { angle: 20, speed: 5 },
     blocks: [],
     ramps: [],
-    bullseyes: [{ x: -1.5, y: -3 }],
+    bullseyes: [{ x: -1.5, y: -3, sought: true }],
     bins: [],
     guides: [{ label: 'f(x) = x² + 4x + 3', a: 1, m: 4, b: 3, from: -5.2, to: 0.2 }],
   },

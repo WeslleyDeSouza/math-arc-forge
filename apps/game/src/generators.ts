@@ -65,7 +65,7 @@ function randomIntersection(): LevelDef {
     aim: { angle: 5, speed: 12 },
     blocks: [],
     ramps: [],
-    bullseyes: [{ x: xs, y: ys }],
+    bullseyes: [{ x: xs, y: ys, sought: true }],
     bins: [],
     guides: [
       { label: `g(x) = ${term(m1, b1)}`, m: m1, b: b1, from: 0, to: 36 },

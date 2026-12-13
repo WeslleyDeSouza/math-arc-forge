@@ -115,7 +115,7 @@ export const WAHRSCHEINLICHKEIT_LEVELS: LevelDef[] = [
     blocks: [{ x: rulerX(LOTTERY_P), y: LOTTERY_BIN_BASE / 2, w: 0.5, h: LOTTERY_BIN_BASE }],
     ramps: [],
     bullseyes: [],
-    bins: [{ x: rulerX(LOTTERY_P), rim: LOTTERY_RIM }],
+    bins: [{ x: rulerX(LOTTERY_P), rim: LOTTERY_RIM, sought: true }],
     guides: [{ label: 'Wahrscheinlichkeits-Leiste  x = 2 + 20·P', m: 0, b: 11, from: rulerX(0), to: rulerX(1) }],
     points: [0, 0.25, 0.5, 0.75, 1].map((p) => ({ x: rulerX(p), y: 11, label: `P = ${p}` })),
   },
@@ -142,7 +142,7 @@ export const WAHRSCHEINLICHKEIT_LEVELS: LevelDef[] = [
     aim: { angle: 40, speed: 9 },
     blocks: [],
     ramps: [],
-    bullseyes: [{ x: WHEEL_E, y: WHEEL_SD }],
+    bullseyes: [{ x: WHEEL_E, y: WHEEL_SD, sought: true }],
     bins: [],
     points: [
       { x: 2, y: 0, label: '2 CHF: p = 3/5' },
@@ -172,7 +172,7 @@ export const WAHRSCHEINLICHKEIT_LEVELS: LevelDef[] = [
     aim: { angle: 40, speed: 6 },
     blocks: [],
     ramps: [],
-    bullseyes: [{ x: SCANNER_SCALE * SCANNER_ALARM, y: SCANNER_SCALE * SCANNER_BOTH }],
+    bullseyes: [{ x: SCANNER_SCALE * SCANNER_ALARM, y: SCANNER_SCALE * SCANNER_BOTH, sought: true }],
     bins: [],
     guides: [
       branch('0.1', ROOT.x, ROOT.y, NODE_D.x, NODE_D.y),
@@ -212,7 +212,7 @@ export const WAHRSCHEINLICHKEIT_LEVELS: LevelDef[] = [
     aim: { angle: 45, speed: 10 },
     blocks: [],
     ramps: [],
-    bullseyes: [{ x: FREE_THROWS.k, y: FREE_THROWS_Y }],
+    bullseyes: [{ x: FREE_THROWS.k, y: FREE_THROWS_Y, sought: true }],
     bins: [],
     points: Array.from({ length: FREE_THROWS.n + 1 }, (_, k) => k)
       .filter((k) => k !== FREE_THROWS.k)

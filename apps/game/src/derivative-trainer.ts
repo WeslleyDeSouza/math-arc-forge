@@ -342,7 +342,8 @@ export function derivativeLevel(rule?: DerivativeRule): LevelDef {
     aim: { angle: 0, speed: 12 },
     blocks: [],
     ramps: [],
-    bullseyes: [{ x: target.x, y: target.y }],
+    // On the tangent: its position gives f′(x₀) away.
+    bullseyes: [{ x: target.x, y: target.y, sought: true }],
     bins: [],
     guides: [{ label: task.term.replace('f(x) = ', 'f(x) = '), m: 0, b: 0, fn: f, from: Math.max(view.xMin, task.from ?? -Infinity), to: view.xMax }],
     lesson,

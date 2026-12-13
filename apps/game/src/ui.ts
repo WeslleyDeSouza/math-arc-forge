@@ -1,6 +1,7 @@
 import {
   checkStep,
   diagnose,
+  keySteps,
   dueSkills,
   recommend,
   recordMistake,
@@ -14,8 +15,10 @@ import {
 import { num, starsFor, type Game } from './game';
 import { GENERATORS, randomLevel } from './generators';
 import { ALL_LESSONS as LESSONS } from './lesson-index';
-import { PLANNED_SKILLS, SKILLS, type Lesson } from './lessons';
+import { PLANNED_SKILLS, type Lesson } from './lessons';
+import { PROFILES, inExam, lessonForProfile, profileSkills, type Profile } from './profile';
 import { AMMO, CATEGORIES, LEVELS, type LevelDef } from './levels';
+import { hasSought, soughtVisible } from './visibility';
 
 /**
  * How much support the player gets. It fades as competence grows:
@@ -27,6 +30,8 @@ import { AMMO, CATEGORIES, LEVELS, type LevelDef } from './levels';
  *   free     sandbox: drag and watch the curve
  */
 type UiMode = SupportLevel | 'free';
+
+const PROFILE_KEY = 'arcforge-profile-v1';
 
 const MODES: { id: UiMode; title: string; text: string; xp: number }[] = [
   { id: 'learn', title: 'Lernen', text: 'Geführt in vier Phasen: verstehen, Ansatz wählen, Schritt für Schritt rechnen, werfen.', xp: 1 },
@@ -110,6 +115,9 @@ export class Interface {
   private uiMode: UiMode = 'learn';
   private category = 0;
   private inputKind: 'solution' | 'formula' = 'solution';
+  private profile: Profile = load<Profile>(PROFILE_KEY, 'student');
+  /** Student profile: which key results were wrong in the last check. */
+  private wrongKeys: number[] = [];
 
   // state of the current exercise
   private phase = 0;
@@ -119,6 +127,8 @@ export class Interface {
   private chosen: number | null = null;
   private tips = 0;
   private aided = false;
+  /** Trainieren: the learner asked to see the sought targets ("🎯 Ziel zeigen"); counts as help. */
+  private targetShown = false;
   private note = '';
   private noteKind = '';
   private lastAttempt: Attempt | null = null;
@@ -187,6 +197,8 @@ export class Interface {
     const topic = CATEGORIES.findIndex((c) => slug(c.title) === params.get('topic'));
     if (topic >= 0) this.category = topic;
     if (params.get('input') === 'formula') this.inputKind = 'formula';
+    const profile = params.get('profile');
+    if (profile === 'student' || profile === 'expert') this.profile = profile;
 
     const level = params.get('level');
     if (!level || this.uiMode === 'exam') return false;
@@ -216,6 +228,7 @@ export class Interface {
   private writeUrl(): void {
     const params = new URLSearchParams();
     params.set('mode', this.uiMode);
+    params.set('profile', this.profile);
     const game = this.game;
     const inMenu = this.menu.classList.contains('open');
     if (inMenu || this.exam) {
@@ -233,8 +246,24 @@ export class Interface {
     if (location.search !== query) history.replaceState(null, '', query);
   }
 
-  private lesson(): Lesson | undefined {
+  /** The lesson as written: every step, math and physics. */
+  private fullLesson(): Lesson | undefined {
     return this.game.level.lesson ?? LESSONS[this.game.level.title];
+  }
+
+  /** The lesson for the current profile (student: math steps and skills only). */
+  private lesson(): Lesson | undefined {
+    const lesson = this.fullLesson();
+    return lesson && lessonForProfile(lesson, this.profile);
+  }
+
+  /** Student profile: throw with the launch that the (validated) mathematics implies. */
+  private launchExpected(): string | null {
+    const lesson = this.fullLesson();
+    if (!lesson) return 'Für diese Aufgabe gibt es keine Musterlösung.';
+    const { angle, speed } = lesson.expected;
+    this.lastAttempt = { angle, speed: speed ?? this.game.level.aim.speed };
+    return this.game.launchFromSolution(angle, speed ?? this.game.level.aim.speed);
   }
 
   // ───────────────────────── starting exercises ─────────────────────────
@@ -284,9 +313,11 @@ export class Interface {
     this.chosen = null;
     this.tips = 0;
     this.aided = false;
+    this.targetShown = false;
     this.note = '';
     this.lastAttempt = null;
     this.typed = {};
+    this.wrongKeys = [];
   }
 
   /** Translates the support level into what the game itself allows. */
@@ -295,13 +326,32 @@ export class Interface {
     game.xpMultiplier = MODES.find((mode) => mode.id === this.uiMode)!.xp;
     if (this.uiMode === 'free') game.setMode('free');
     else if (this.uiMode === 'learn') game.setMode(this.phase === 3 ? 'free' : 'solution');
-    else game.setMode(this.inputKind);
+    else game.setMode(this.profile === 'student' ? 'solution' : this.inputKind);
+    // Student, phase "Werfen": the curve shows the launch derived from the solved mathematics.
+    const expected = this.fullLesson()?.expected;
+    if (this.profile === 'student' && this.uiMode === 'learn' && this.phase === 3 && expected) {
+      game.setAim(expected.angle, expected.speed ?? game.level.aim.speed);
+    }
+    this.applyVisibility();
+  }
+
+  /**
+   * Given vs. sought: targets whose position is a calculated result are only
+   * drawn when the support level allows it (see visibility.ts).
+   */
+  private applyVisibility(): void {
+    const game = this.game;
+    // Lernen without a lesson works like Trainieren (practice panel with "🎯 Ziel zeigen").
+    const mode = this.uiMode === 'learn' && !this.lesson() ? 'train' : this.uiMode;
+    game.revealSought = soughtVisible({ mode, phase: this.phase, revealed: this.targetShown, solved: game.phase === 'solved' });
   }
 
   private startExam(): void {
     // Mixed topics: in an exam nothing tells you which method to use.
     const random = Object.keys(GENERATORS).map((topic) => ({ ...randomLevel(topic)!, next: undefined }));
-    const pool = [...LEVELS, ...random].sort(() => Math.random() - 0.5);
+    // Student profile: only curriculum – transfer exercises (e.g. reflection at a wall) stay out.
+    const curriculum = (level: LevelDef) => inExam(level.lesson ?? LESSONS[level.title], this.profile);
+    const pool = [...LEVELS, ...random].filter(curriculum).sort(() => Math.random() - 0.5);
     this.exam = { levels: pool.slice(0, EXAM_LENGTH), index: -1, results: [], taskStart: Date.now() };
     this.examResults = null;
     this.uiMode = 'exam';
@@ -432,6 +482,18 @@ export class Interface {
 
     if (this.examResults) card.append(this.renderExamResults(this.examResults));
 
+    const profiles = el('div', 'profiles');
+    for (const profile of PROFILES) {
+      const node = button(this.profile === profile.id ? 'profile active' : 'profile', '', () => {
+        this.profile = profile.id;
+        localStorage.setItem(PROFILE_KEY, JSON.stringify(profile.id));
+        this.renderMenu();
+      });
+      node.append(el('strong', '', profile.title), el('span', '', profile.text));
+      profiles.append(node);
+    }
+    card.append(el('h3', '', 'Was willst du rechnen?'), profiles);
+
     const modes = el('div', 'modes');
     for (const mode of MODES) {
       const node = button(this.uiMode === mode.id ? 'mode active' : 'mode', '', () => {
@@ -506,7 +568,7 @@ export class Interface {
     box.append(el('h2', '', 'Mathematical Mastery'));
     const now = Date.now();
     const due = dueSkills(this.mastery, now);
-    for (const skill of SKILLS) {
+    for (const skill of profileSkills(this.profile)) {
       const value = Math.round(skillState(this.mastery, skill).mastery * 100);
       const row = el('div', 'skill');
       const bar = el('div', 'bar');
@@ -522,7 +584,7 @@ export class Interface {
       box.append(row);
     }
 
-    const advice = recommend(this.mastery, SKILLS, now);
+    const advice = recommend(this.mastery, profileSkills(this.profile), now);
     const mode = MODES.find((m) => m.id === advice.level)!;
     const target = this.levelFor(advice.skill);
     const next = el('div', 'advice');
@@ -573,6 +635,7 @@ export class Interface {
   private renderPanel(): void {
     const game = this.game;
     this.writeUrl();
+    this.applyVisibility();
     game.lessonVisuals = this.solvedVisuals();
     const visible = !game.paused && this.uiMode !== 'free' && game.phase !== 'solved';
     this.panel.classList.toggle('open', visible);
@@ -590,7 +653,8 @@ export class Interface {
     // Rebuild only when something visible changed, so the focus stays in the input while typing.
     const key = JSON.stringify([
       this.uiMode, game.level.title, game.levelIndex, this.exam?.index, this.phase, this.stepIndex, this.stepTries,
-      this.stepSolved, this.chosen, this.tips, this.inputKind, this.note, game.effectiveGravity === 0,
+      this.stepSolved, this.chosen, this.tips, this.inputKind, this.note, game.effectiveGravity === 0, this.profile, this.wrongKeys,
+      this.targetShown,
     ]);
     if (key === this.panelKey) return;
     this.panelKey = key;
@@ -654,7 +718,13 @@ export class Interface {
       body.append(...this.renderStep(lesson, next));
     } else {
       body.append(
-        el('p', 'question', 'Jetzt werfen: Trage dein Ergebnis ein – die Kurve in der Szene folgt deiner Eingabe sofort. Probier ruhig andere Werte aus und beobachte, was mit der Kurve passiert.'),
+        el(
+          'p',
+          'question',
+          this.profile === 'student'
+            ? 'Deine Mathematik stimmt. ArcForge hat daraus den Wurf berechnet – die Kurve in der Szene zeigt ihn. Wirf und sieh dir das Ergebnis an.'
+            : 'Jetzt werfen: Trage dein Ergebnis ein – die Kurve in der Szene folgt deiner Eingabe sofort. Probier ruhig andere Werte aus und beobachte, was mit der Kurve passiert.',
+        ),
       );
       if (this.game.canSimulate) {
         body.append(
@@ -666,7 +736,7 @@ export class Interface {
           ),
         );
       }
-      body.append(this.renderAnswerForm('solution'));
+      body.append(this.profile === 'student' ? this.renderAutoThrow() : this.renderAnswerForm('solution'));
       if (this.note) body.append(this.renderNote());
     }
     if (this.phase > 0) body.append(button('back', '‹ Zurück', () => this.stepBack(lesson)));
@@ -833,7 +903,9 @@ export class Interface {
   private renderPractice(lesson: Lesson | undefined): HTMLElement[] {
     const nodes: HTMLElement[] = [];
     const bar = el('div', 'chips');
-    for (const kind of ['solution', 'formula'] as const) {
+    const student = this.profile === 'student' && lesson !== undefined;
+    if (student) bar.append(el('span', 'active', '🎓 Gesucht sind nur die mathematischen Ergebnisse'));
+    for (const kind of student ? [] : (['solution', 'formula'] as const)) {
       bar.append(
         button(this.inputKind === kind ? 'active' : '', kind === 'solution' ? 'α und v₀ eingeben' : 'Formel f(x) eingeben', () => {
           this.inputKind = kind;
@@ -852,7 +924,21 @@ export class Interface {
         }),
       );
     }
-    nodes.push(bar, this.renderAnswerForm(this.inputKind));
+    // The targets of this exercise sit where the result puts them: hidden until asked for (counts as help).
+    if (!this.exam && hasSought(this.game.level)) {
+      if (this.targetShown) {
+        bar.append(el('span', 'done', '🎯 Ziel sichtbar (Hilfe)'));
+      } else {
+        const show = button('', '🎯 Ziel zeigen', () => {
+          this.targetShown = true;
+          this.aided = true;
+          this.refresh();
+        });
+        show.title = 'Zeigt die gesuchten Ziele in der Szene. Zählt als Hilfe.';
+        bar.append(show);
+      }
+    }
+    nodes.push(bar, student ? this.renderKeyForm(lesson) : this.renderAnswerForm(this.inputKind));
 
     if (!this.exam && lesson) {
       // Hints follow the working: each one reveals the idea of the next step, never a number.
@@ -860,6 +946,98 @@ export class Interface {
       if (this.note) nodes.push(this.renderNote());
     }
     return nodes;
+  }
+
+  // ── Student profile ──
+
+  /**
+   * Trainieren / Prüfung in the student profile: the key results of the
+   * exercise. If all are right, the throw follows automatically from them;
+   * the derived α and v₀ are shown, but they are not what was asked.
+   */
+  private renderKeyForm(lesson: Lesson): HTMLElement {
+    const wrapper = el('div');
+    const form = el('form', 'key-form');
+    const message = el('p', 'message');
+    const keys = keySteps(lesson);
+    const inputs = keys.map((step, i) => {
+      const row = el('label', this.wrongKeys.includes(i) ? 'key wrong' : 'key');
+      const input = el('input');
+      input.type = 'text';
+      input.inputMode = 'decimal';
+      input.autocomplete = 'off';
+      input.value = this.typed[`key${i}`] ?? '';
+      input.oninput = () => (this.typed[`key${i}`] = input.value);
+      row.append(el('span', '', step.prompt), input);
+      form.append(row);
+      return input;
+    });
+    form.append(Object.assign(el('button', 'primary', 'Prüfen und werfen'), { type: 'submit' }));
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      if (this.game.phase !== 'aiming') return;
+      const wrong = keys.flatMap((step, i) => (checkStep(step, parseNumber(inputs[i].value)) ? [] : [i]));
+      this.wrongKeys = wrong;
+      if (wrong.length === 0) {
+        this.note = '';
+        message.textContent = this.launchExpected() ?? '';
+        (document.activeElement as HTMLElement | null)?.blur();
+        this.refresh();
+        return;
+      }
+      this.onWrongKeys(lesson, wrong.map((i) => keys[i]));
+    };
+    const auto = this.autoValues();
+    wrapper.append(form, message);
+    // Only names, no numbers: the derived α would give the slope – and with it the answer – away.
+    if (auto) wrapper.append(el('p', 'hint', 'Winkel α und Geschwindigkeit v₀ rechnet ArcForge automatisch aus deinen Ergebnissen – du musst sie nicht bestimmen.'));
+    return wrapper;
+  }
+
+  /** Wrong key results: no throw – the attempt counts, the mistake is recorded. */
+  private onWrongKeys(lesson: Lesson, wrong: Lesson['steps']): void {
+    const names = wrong.map((step) => step.prompt.replace(/\s*=\s*$/, '')).join(', ');
+    this.game.attempts++;
+    let state = recordMistake(this.mastery, lesson.skills, 'calculation');
+    if (this.exam) {
+      state = recordResult(state, { skills: lesson.skills, score: 0, unaided: true, now: Date.now() });
+      this.exam.results.push({
+        title: this.game.level.title,
+        solved: false,
+        seconds: (Date.now() - this.exam.taskStart) / 1000,
+        note: `Falsch: ${names}`,
+      });
+      this.updateMastery(state);
+      this.nextExamTask();
+      return;
+    }
+    this.updateMastery(state);
+    this.note = `Noch nicht richtig: ${names}. Prüfe deinen Rechenweg – oder hol dir einen Tipp.`;
+    this.noteKind = 'Rechenfehler';
+    this.refresh();
+  }
+
+  /** The physics ArcForge derives in the student profile, e.g. "α = arctan … ≈ 54.46°, v₀ ≈ 14.4". */
+  private autoValues(): string {
+    const full = this.fullLesson();
+    if (!full) return '';
+    const physics = full.steps.filter((step) => step.kind === 'physics');
+    return physics.map((step) => `${step.prompt.replace(/\s*=\s*$/, '').split(':').pop()!.split('=')[0].trim()} ≈ ${exact(step.answer)}`).join(',  ');
+  }
+
+  /** Lernen, phase "Werfen", student profile: the throw is derived, the learner just releases it. */
+  private renderAutoThrow(): HTMLElement {
+    const wrapper = el('div');
+    const auto = this.autoValues();
+    if (auto) wrapper.append(el('p', 'so-far', `⚙ Automatisch berechnet: ${auto}`));
+    const message = el('p', 'message');
+    wrapper.append(
+      button('primary', 'Werfen', () => {
+        message.textContent = this.launchExpected() ?? '';
+      }),
+      message,
+    );
+    return wrapper;
   }
 
   private renderNote(): HTMLElement {
