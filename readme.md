@@ -1,9 +1,5 @@
 # ArcForge
 
-### Mathematics in Motion.
-
-**Understand the theory. Apply the mathematics. Experience the result. Master the concept.**
-
 An interactive playground for applied mathematics, computational physics, and artificial intelligence, built from first principles.
 
 `TypeScript` · `PixiJS` · `Physics` · `Machine Learning`
