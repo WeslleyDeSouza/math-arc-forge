@@ -7,7 +7,7 @@ This document has two parts:
 
 German school terms are given in parentheses where the code or the game uses them.
 
-Paths are relative to the repository root. The libraries are imported through the aliases `@arcforge/math` (`libs/math`), `@arcforge/physics` (`libs/physics`), `@arcforge/learning` (`libs/learning`) and `@arcforge/renderer` (`libs/renderer/pixi`).
+Paths are relative to the repository root. The libraries are imported through the aliases `@arcforge/math` (`libs/math`), `@arcforge/statistics` (`libs/statistics`), `@arcforge/probability` (`libs/probability`), `@arcforge/physics` (`libs/physics`), `@arcforge/learning` (`libs/learning`) and `@arcforge/renderer` (`libs/renderer/pixi`).
 
 ---
 
@@ -28,11 +28,13 @@ Paths are relative to the repository root. The libraries are imported through th
       │                                   ▲
       ├───────► libs/physics ─────────────┘
       │
-      └───────► libs/learning             (imports nothing)
+      ├───────► libs/learning             (imports nothing)
+      ├───────► libs/statistics           (imports nothing)
+      └───────► libs/probability          (imports nothing)
   ```
 
-  `libs/math` imports nothing. `libs/physics` imports only `@arcforge/math`. `libs/renderer/pixi` imports `@arcforge/math` and `pixi.js`; it does not know the physics. `libs/learning` imports nothing at all (A20). Only the game knows all four.
-- **Why:** Computation stays separate from visualization. The math, physics and learning libraries run in Node without a browser, which is what makes the Vitest suite fast and simple.
+  `libs/math` imports nothing. `libs/physics` imports only `@arcforge/math`. `libs/renderer/pixi` imports `@arcforge/math` and `pixi.js`; it does not know the physics. `libs/learning`, `libs/statistics` and `libs/probability` import nothing at all (A20, A31). Only the game knows all six.
+- **Why:** Computation stays separate from visualization. The math, statistics, probability, physics and learning libraries run in Node without a browser, which is what makes the Vitest suite fast and simple.
 - **Consequence:** The renderer could be replaced, or the libraries reused in another shell (A18), without touching math or physics. Nothing in `libs/math` or `libs/physics` may import `pixi.js` or DOM APIs.
 
 ### A3. World coordinates are grid units with y pointing up; a Camera maps to the screen
@@ -51,7 +53,7 @@ Paths are relative to the repository root. The libraries are imported through th
 
 - **Decision:** `RigidBody.integrate` uses the kinematic equations `x ← x + v·dt + ½·a·dt²`, `v ← v + a·dt`.
 - **Why:** The only force is gravity, which is constant. Under constant acceleration these equations are not an approximation but the exact solution, for any step size. Explicit Euler (`x ← x + v·dt`) leaves out the `½·a·dt²` term in every step. The omissions add up to a drift of `½·a·T·dt` after time T: with g = 9.81, T = 2 s and dt = 1/60 s that is about 0.16 units, enough to miss a target that the calculation on paper says you hit.
-- **Consequence:** Free flight matches the analytic parabola to rounding error, so a correct exam answer is a hit. If a non-constant force is added later (drag, wind gusts), the integrator is no longer exact and has to be reconsidered.
+- **Consequence:** Free flight matches the analytic parabola to rounding error, so a correct exam answer is a hit. The wind of A31 keeps this property: it is a constant extra acceleration per throw (`RigidBody.acceleration`, added to gravity in `PhysicsWorld.step`), and a sum of constant accelerations is still constant. If a non-constant force is added later (drag, gusts that change during a flight), the integrator is no longer exact and has to be reconsidered.
 
 ### A6. Fixed physics timestep of 1/240 s with an accumulator
 
@@ -104,9 +106,9 @@ Paths are relative to the repository root. The libraries are imported through th
 
 ### A13. Levels are data, and each one is an exam exercise
 
-- **Decision:** A level is a `LevelDef` object: topic, title, optional source, task text, worked solution, gravity, optional view window (A19), launcher position, allowed ammunition, initial aim, blocks (stacks of books), ramps (cardboard), bullseyes, bins and optional guides. A guide is a given function drawn into the coordinate system: y = a·x² + m·x + b, where `a` is optional, or any function at all through `fn(x)`, which is how the cubics, the cost curve and the arch of categories 4 and 5 are drawn. `lockAngle` fixes the angle so that only v₀ is unknown; `lockSpeed` and `maxSpeed` do the reverse (A27). The game's own exercises are in `apps/game/src/levels.ts`; six exercises modelled on the FHNW course sheets and mock exam (own wording, original functions and points) are in `apps/game/src/levels-fhnw.ts`, each with a `source` that the menu shows; five exercises each on Kurvendiskussion and Optimierung are in `levels-kurven.ts` and `levels-optimierung.ts`. `LEVELS` is built by going through the categories in order and collecting the levels whose `topic` equals the category title, own exercises first: 23 levels.
+- **Decision:** A level is a `LevelDef` object: topic, title, optional source, task text, worked solution, gravity, optional view window (A19), launcher position, allowed ammunition, initial aim, blocks (stacks of books), ramps (cardboard), bullseyes, bins and optional guides, points, markers, wind and zones. A guide is a given function drawn into the coordinate system: y = a·x² + m·x + b, where `a` is optional, or any function at all through `fn(x)`, which is how the cubics, the cost curve and the arch of categories 4 and 5 are drawn. Points are data pinned to the wall (a dot plot, a scatter plot, the pins of a histogram), drawn but not solid; markers are dashed vertical lines x = const (median, quartiles, an outlier fence); `wind` and `zones` bring chance into a level (A31). Bullseyes, bins, points, markers, guides and zones can carry `sought: true` (A33). `lockAngle` fixes the angle so that only v₀ is unknown; `lockSpeed` and `maxSpeed` do the reverse (A27). The game's own exercises are in `apps/game/src/levels.ts`; six exercises modelled on the FHNW course sheets and mock exam (own wording, original functions and points) are in `apps/game/src/levels-fhnw.ts`, each with a `source` that the menu shows; five exercises each on Kurvendiskussion, Optimierung, Wahrscheinlichkeitsrechnung and Statistik are in `levels-kurven.ts`, `levels-optimierung.ts`, `levels-wahrscheinlichkeit.ts` and `levels-statistik.ts`. `LEVELS` is built by going through the categories in order and collecting the levels whose `topic` equals the category title, own exercises first: 33 levels.
 - **Why:** The numbers of an exercise (Prüfungsaufgabe) are chosen so that the paper solution is the launch angle and speed, or the function itself. Keeping the exercise, its solution and its geometry in one object makes that correspondence checkable and makes adding an exercise a matter of adding data. Geometry can be computed from the mathematics instead of typed in: the `tube()` helper in `levels-fhnw.ts` builds a tube (two walls and a closed end) around a point along a given slope, so the tube of "Scheitel und Tangente" lies exactly on the tangent.
-- **Consequence:** `gravity: 0` turns the flight path into a linear function: k becomes 0 in `Trajectory.asFunction()`, the quadratic coefficient vanishes, and the same inspector that shows parabolas shows a straight line. This is how topic 1 (Lineare Funktionen) is played with the same engine as topic 2. In categories 4 and 5 the flight is still a line or a parabola; the function under discussion is a drawn guide whose special points place the targets. Categories without levels (6–8) appear in the menu as "bald". All 23 levels were checked in the browser by typing α and v₀ from the worked solution in Trainieren; each is hit at the first attempt.
+- **Consequence:** `gravity: 0` turns the flight path into a linear function: k becomes 0 in `Trajectory.asFunction()`, the quadratic coefficient vanishes, and the same inspector that shows parabolas shows a straight line. This is how topic 1 (Lineare Funktionen) is played with the same engine as topic 2. In categories 4 and 5 the flight is still a line or a parabola; the function under discussion is a drawn guide whose special points place the targets. In categories 6 and 7 the target is placed by a probability or a statistic, and the level computes it from its data with `@arcforge/probability` and `@arcforge/statistics` instead of typing it in, so data, lesson and target cannot drift apart. The category without levels (8) appears in the menu as "bald". The 23 levels of categories 1–5 were checked in the browser by typing α and v₀ from the worked solution in Trainieren; each is hit at the first attempt. For the levels of categories 6 and 7 the tests check that the expected path starts in the launcher, passes every bullseye and bin (and, without wind, lands in the zone) and hits no block before the last target.
 
 ### A14. Hiding the curve is the learning mechanic
 
@@ -118,11 +120,11 @@ Paths are relative to the repository root. The libraries are imported through th
 
 - **Decision:** The playing field, the coordinate grid, the exercise panel, the inspector and all labels are drawn on the PixiJS canvas (`game.ts`). The menu (support level, categories, exercises, mastery dashboard, exam results), the learning panel below the scene with its input fields, and the navigation at the bottom left (menu, "‹ Zurück" and "Weiter ›" for the previous and next exercise) are ordinary DOM elements on top of the canvas (`Interface` in `apps/game/src/ui.ts`, styled as squared paper in `style.css`).
 - **Why:** Text input, focus, tab order, scrolling and buttons are what the browser is good at; rebuilding them on a canvas would be a lot of code and worse. Everything that has to line up with world coordinates belongs on the canvas, where the Camera places it.
-- **Consequence:** `Game` knows nothing about the DOM overlay. `Interface` drives it through a small surface: public state (`mode`, `phase`, `paused`, `level`, `helpUsed`), settings (`exam`, `xpMultiplier`), methods (`loadLevel`, `loadCustom` for exercises outside the list, `setMode`, `launchFromSolution`, `launchFromFunction`) and four callbacks (`onChange`, `onSolved`, `onMiss`, `onFinished`). All learning logic sits on the `Interface` side: the game reports a hit or a miss and knows nothing about lessons, mastery or exams beyond hiding the title and disabling help when `exam` is set. The game ignores keyboard input while the menu is open or an input field has the focus. This boundary is also where an Angular shell would attach (A18).
+- **Consequence:** `Game` knows nothing about the DOM overlay. `Interface` drives it through a small surface: public state (`mode`, `phase`, `paused`, `level`, `helpUsed`), settings (`exam`, `xpMultiplier`, `revealSought` from A33), methods (`loadLevel`, `loadCustom` for exercises outside the list, `setMode`, `setAim`, `launchFromSolution`, `launchFromFunction`, and for the chance levels `simulateThrows` with `canSimulate` and `simulationResult`) and four callbacks (`onChange`, `onSolved`, `onMiss`, `onFinished`). All learning logic sits on the `Interface` side: the game reports a hit or a miss and knows nothing about lessons, mastery or exams beyond hiding the title and disabling help when `exam` is set. The game ignores keyboard input while the menu is open or an input field has the focus. The learning panel can be docked left, in the middle or right (◧ ▣ ◨) or dragged by its grip; the position is stored under `arcforge-panel-v1`. This boundary is also where an Angular shell would attach (A18).
 
 ### A16. Progress is local and small
 
-- **Decision:** Stars and XP are computed from the number of attempts and the support level (B15). The best stars and the best XP per exercise are stored as JSON in `localStorage` under `arcforge-progress-v1`, keyed by the level title. The mastery state (A23) is stored under `arcforge-mastery-v1`, keyed by skill name.
+- **Decision:** Stars and XP are computed from the number of attempts and the support level (B15). The best stars and the best XP per exercise are stored as JSON in `localStorage` under `arcforge-progress-v1`, keyed by the level title. The mastery state (A23) is stored under `arcforge-mastery-v1`, keyed by skill name. The learning profile (A32) is stored under `arcforge-profile-v1`, the position of the learning panel (A15) under `arcforge-panel-v1`.
 - **Why:** Rewarding a first-attempt hit, and less support, rewards calculating over guessing. Local storage needs no account and no server.
 - **Consequence:** Progress belongs to one browser. Renaming a level or a skill orphans its stored result. Stars and XP are the game layer; mastery is the measure the recommendations use.
 
@@ -146,15 +148,15 @@ Paths are relative to the repository root. The libraries are imported through th
 
 ### A20. The learning engine is a pure library without UI
 
-- **Decision:** `libs/learning` holds the didactic logic as plain data types and pure functions: `Lesson`, `Step` and `checkStep` (`lesson.ts`), `diagnose` (`error-classifier.ts`), `recordResult`, `recordMistake` and `dueSkills` (`mastery-tracker.ts`), `supportLevelFor` and `recommend` (`adaptive.ts`). It imports nothing, not even `@arcforge/math`. State goes in and a new state comes out; the current time is a parameter, and nothing reads the clock or touches storage. `Lesson` is generic over the skill names, and the mastery state is a record keyed by any string. The concrete skills (ten), the lessons of the 23 exercises (`apps/game/src/lessons.ts`, `lessons-kurven.ts` and `lessons-optimierung.ts`, merged by level title in `lesson-index.ts`) and the random generators (`apps/game/src/generators.ts`) belong to the game.
+- **Decision:** `libs/learning` holds the didactic logic as plain data types and pure functions: `Lesson`, `Step`, `checkStep`, `requiredSteps` and `keySteps` (`lesson.ts`, A32), `diagnose` (`error-classifier.ts`), `recordResult`, `recordMistake` and `dueSkills` (`mastery-tracker.ts`), `supportLevelFor` and `recommend` (`adaptive.ts`). It imports nothing, not even `@arcforge/math`. State goes in and a new state comes out; the current time is a parameter, and nothing reads the clock or touches storage. `Lesson` is generic over the skill names, and the mastery state is a record keyed by any string. The concrete skills (fourteen, two of them physics skills, A32), the lessons of the 33 exercises (`apps/game/src/lessons.ts`, `lessons-kurven.ts`, `lessons-optimierung.ts`, `lessons-wahrscheinlichkeit.ts` and `lessons-statistik.ts`, merged by level title in `lesson-index.ts`) and the random generators (`apps/game/src/generators.ts`, and the Ableitungstrainer in `derivative-trainer.ts`) belong to the game.
 - **Why:** The same reasons as for math and physics (A2): the logic can be tested in Node, with a fixed clock, without a browser. Keeping skill names out of the library means new topics need new lessons, not a new engine.
-- **Consequence:** The library has its own tests, and the game's tests check the lessons and levels against it, for example that every lesson's expected angle matches the slope of its expected function, and that the mathematical claims of the Kurvendiskussion and Optimierung exercises hold. In total 115 tests in six files pass. The UI (`ui.ts`) only translates clicks into calls and stores the returned state. Two parts are less general than the rest: the error classifier is written for launch exercises (angle, speed, function coefficients), and its messages are German sentences inside the library. Two pieces of the originally proposed library layout do not exist as separate modules: there is no hint engine (hints are the `hint` texts of the lesson steps) and no exercise generator in the library (the generators live in the game, because they build level geometry).
+- **Consequence:** The library has its own tests, and the game's tests check the lessons and levels against it, for example that every lesson's expected angle matches the slope of its expected function, that the mathematical claims of the exercises of categories 4–7 hold, that every lesson has key results in the student profile (A32), and that no sought object is drawn too early (A33). In total 460 tests in 14 files pass. The UI (`ui.ts`) only translates clicks into calls and stores the returned state. Two parts are less general than the rest: the error classifier is written for launch exercises (angle, speed, function coefficients), and its messages are German sentences inside the library. Two pieces of the originally proposed library layout do not exist as separate modules: there is no hint engine (hints are the `hint` texts of the lesson steps) and no exercise generator in the library (the generators live in the game, because they build level geometry). Four generators exist: line through two points, intersection of two lines, parabola from its vertex, and the Ableitungstrainer, which draws a random function for one of four derivative rules (Potenz- und Summenregel, Produktregel, Quotientenregel, Kettenregel) and lets the paper plane glide along the tangent in P(x₀ | f(x₀)), so that only the right f′(x₀) hits.
 
 ### A21. Support fades as mastery grows
 
 - **Decision:** There are three support levels (`SupportLevel` in `adaptive.ts`) plus a sandbox in the UI. **Lernen** (`learn`) walks through four phases: Verstehen (given and sought), Ansatz (choose the method, with feedback on every option, then the theory), Rechnen (intermediate results checked one by one, hint and step solution available), Werfen (enter the result, live preview on). **Trainieren** (`train`) asks only for the answer, as α and v₀ or as f(x); hints come on demand, one step at a time and never with a number, and a miss is analysed immediately. **Prüfung** (`exam`) gives no help at all (A25). **Frei spielen** is simply aiming and throwing with the live preview, for breaks and for experimenting. In Lernen a "‹ Zurück" button goes one phase or one calculation step back. `supportLevelFor` maps mastery to a level: below 0.3 `learn`, below 0.75 `train`, from 0.75 `exam`.
 - **Why:** Guidance helps when a method is new and gets in the way once it is known; someone who is always led never finds out whether they can do it alone. Two thresholds give three stages that match how one prepares for an exam: understand, practise, test.
-- **Consequence:** The thresholds fit the scores of A23. Guided work is scored 0.25, so by guided learning alone mastery never passes 0.3; hinted training is scored 0.45, so with hints it never reaches 0.75. To move up a stage the learner has to solve something unaided. The level is a recommendation: the menu lets the player choose any of the four at any time. XP multipliers are ×1 (Lernen), ×2 (Trainieren), ×3 (Prüfung), ×1 (Frei spielen).
+- **Consequence:** The thresholds fit the scores of A23. Guided work is scored 0.25, so by guided learning alone mastery never passes 0.3; hinted training is scored 0.45, so with hints it never reaches 0.75. To move up a stage the learner has to solve something unaided. The level is a recommendation: the menu lets the player choose any of the four at any time. XP multipliers are ×1 (Lernen), ×2 (Trainieren), ×3 (Prüfung), ×1 (Frei spielen). What has to be calculated is a separate choice, the learning profile (A32).
 
 ### A22. Errors are classified by reproducing typical slips
 
@@ -164,7 +166,7 @@ Paths are relative to the repository root. The libraries are imported through th
 
 ### A23. Mastery is a moving average, and only unaided work is evidence
 
-- **Decision:** Each skill has a mastery value between 0 and 1. A result moves it half-way towards the score of the attempt (an exponential moving average, B17). An attempt counts as unaided only in Trainieren or Prüfung, and only if no hint was taken, no guided step failed, the "Vorschau" trial run was not used and the worked solution (`H`) was not opened. Unaided scores are 1.0 at the first attempt, 0.6 within three, 0.35 after that, and 0 for a missed exam task. Aided scores are 0.45 in Trainieren and 0.25 in Lernen and Frei spielen. An aided result is applied only if it would raise the value.
+- **Decision:** Each skill has a mastery value between 0 and 1. A result moves it half-way towards the score of the attempt (an exponential moving average, B17). An attempt counts as unaided only in Trainieren or Prüfung, and only if no hint was taken, no guided step failed, neither the "Vorschau" trial run, "🎯 Ziel zeigen" (A33) nor "🎲 100 Würfe simulieren" (A31) was used and the worked solution (`H`) was not opened. Unaided scores are 1.0 at the first attempt, 0.6 within three, 0.35 after that, and 0 for a missed exam task. Aided scores are 0.45 in Trainieren and 0.25 in Lernen and Frei spielen. An aided result is applied only if it would raise the value.
 - **Why:** The question is what the learner can do alone. A solution reached with guidance, hints or the live preview shows that the exercise was finished, not that the method is mastered, so it must not count as much; and it must not count against the learner either, because asking for help is what a learner should do. The moving average makes recent attempts count more than old ones, so the value follows the learner's current state.
 - **Consequence:** An exercise that trains several skills updates all of them with the same score. Outside the exam a miss by itself changes no mastery value; it is recorded as a mistake, and the lower score follows when the exercise is finally solved. An exercise that is abandoned leaves no trace in mastery.
 
@@ -176,13 +178,13 @@ Paths are relative to the repository root. The libraries are imported through th
 
 ### A25. The exam hides what would give the method away
 
-- **Decision:** Prüfung draws five tasks at random from the 23 exercises plus one freshly generated exercise for each topic that has generators. Each task allows one attempt; a hit counts as an unaided success, a miss is recorded with score 0 and the exam moves on. Topic and title are replaced by "Prüfungsaufgabe" and the task number (`Game.exam`), `H`, `R` and the choice of ammunition are disabled, and the buttons for the previous and next exercise are hidden. The time per task is measured. The error analysis of every miss is shown in the evaluation at the end, not during the exam.
+- **Decision:** Prüfung draws five tasks at random from the 33 exercises plus one freshly generated exercise for each topic that has generators (Lineare Funktionen, Quadratische Funktionen, Differentialrechnung). In the student profile transfer exercises are left out of the pool (A32). Each task allows one attempt; a hit counts as an unaided success, a miss is recorded with score 0 and the exam moves on. Topic and title are replaced by "Prüfungsaufgabe" and the task number (`Game.exam`), `H`, `R` and the choice of ammunition are disabled, and the buttons for the previous and next exercise are hidden. The time per task is measured. The error analysis of every miss is shown in the evaluation at the end, not during the exam.
 - **Why:** In the category list the heading already says which method to use; a title such as "Scheitelpunktform" is half the solution. Recognising the type of exercise is part of what an exam tests, so mixed topics and hidden titles are the point of the mode.
-- **Consequence:** Exam results are the strongest evidence for mastery and the only place where a miss lowers it directly. Because the draw is random, an exam may contain no generated exercise, and at most two; a reload does not bring an exam back (A28); the proportions of topics are not controlled. The task text itself is unchanged, and some texts still name the method.
+- **Consequence:** Exam results are the strongest evidence for mastery and the only place where a miss lowers it directly. A miss in a wind level with the right values is chance, not a mistake, and counts as solved (A31). Because the draw is random, an exam may contain no generated exercise, and at most three; a reload does not bring an exam back (A28); the proportions of topics are not controlled. The task text itself is unchanged, and some texts still name the method.
 
 ### A26. What a solved step shows is declared as data on the step
 
-- **Decision:** A `Step` of a lesson (`libs/learning/lesson.ts`) can carry, besides prompt, answer, hint and solution: `why` (the goal of the step in plain words), `formula` (the rule that is used), `values` (a small table of the known values that go into it) and `visual`, a tagged union in world coordinates: `point`, `line`, `parabola`, `triangle` (a slope triangle between two points) or `angle` (the launch angle). In Lernen the panel shows why, rule and values for the current step, the results so far as "Bisher berechnet" chips, and the game draws the visuals of all solved steps into the scene (`Game.lessonVisuals`, `drawLessonVisuals`), the latest one emphasised.
+- **Decision:** A `Step` of a lesson (`libs/learning/lesson.ts`) can carry, besides prompt, answer, hint and solution, its `kind` and whether it is a `key` result (both A32), and: `why` (the goal of the step in plain words), `formula` (the rule that is used), `values` (a small table of the known values that go into it) and `visual`, a tagged union in world coordinates: `point`, `line`, `parabola`, `triangle` (a slope triangle between two points) or `angle` (the launch angle). In Lernen the panel shows why, rule and values for the current step, the results so far as "Bisher berechnet" chips, and the game draws the visuals of all solved steps into the scene (`Game.lessonVisuals`, `drawLessonVisuals`), the latest one emphasised.
 - **Why:** A calculation step is easier to follow when its result appears in the picture: Δy and Δx as a triangle, the intersection as a point, the function found as a curve. Declaring this as data keeps the library free of rendering (A20): the lesson says what the step adds, in the coordinates of the exercise, and the game decides how to draw it. A lesson author needs no drawing code, and the tests can inspect the visuals like any other value.
 - **Consequence:** The set of shapes is closed; a new kind of picture means a new variant in the union and a new case in the game's switch. The chips show intermediate results with up to four decimals instead of two, because a result rounded for display and reused by the learner would fail the tolerance of the next step (B17).
 
@@ -194,7 +196,7 @@ Paths are relative to the repository root. The libraries are imported through th
 
 ### A28. The address bar holds the current place, except in an exam
 
-- **Decision:** `Interface.writeUrl` keeps the state in the query string with `history.replaceState`: `mode` (learn, train, exam, free), `level` (a slug of the level title, or `zufall-<topic>` for a random exercise), in Lernen `phase` and, while calculating, `step`; in Trainieren `input=formula` when the function is typed; and `topic` while the menu is open. `restoreFromUrl` reads it on start. A random exercise is restored as a new exercise of the same topic, not the same numbers. An exam is never restored: a link with `mode=exam` opens the menu.
+- **Decision:** `Interface.writeUrl` keeps the state in the query string with `history.replaceState`: `mode` (learn, train, exam, free), `profile` (student, expert; A32), `level` (a slug of the level title, or `zufall-<topic>` for a random exercise), in Lernen `phase` and, while calculating, `step`; in Trainieren `input=formula` when the function is typed; and `topic` while the menu is open. `restoreFromUrl` reads it on start. A random exercise is restored as a new exercise of the same topic, not the same numbers. An exam is never restored: a link with `mode=exam` opens the menu.
 - **Why:** A reload, a bookmark or a link sent to someone should land in the same spot, and a lesson of ten steps should not start over because the tab was refreshed. For the exam the opposite holds: one attempt per task is the rule (A25), and restoring a task after a reload would make a reload a way to retry it.
 - **Consequence:** Slugs are derived from the German titles, so renaming a level breaks old links, as it orphans stored progress (A16). `replaceState` adds no history entries, so the browser's back button leaves the game instead of stepping through exercises; the "‹ Zurück" buttons do that. A link into the middle of a lesson treats the earlier steps as done.
 
@@ -217,11 +219,31 @@ Known and accepted for now:
 - The predicted first hit in the inspector intersects the centre line of the flight with the obstacle and ignores the radius of the ammunition, so the real contact happens slightly earlier.
 - The analytic preview does not know about bounces.
 - Particles are cosmetic: a simple semi-implicit Euler step with unseeded random numbers, outside the physics world (`libs/renderer/pixi/particles.ts`).
-- The tests cover `libs/math`, `libs/physics`, `libs/learning` and the lessons of the game. The game loop, the input handling and the DOM interface have no automated tests.
-- Random exercises exist for three exercise types only (line through two points, intersection of two lines, parabola from its vertex).
-- There are no exercises yet for categories 6–8, nor for Funktionsscharen and Ortskurven. Automatic curve analysis and gradient-descent auto-aim (phases 04 and 05) are not built; the exercises in categories 4 and 5 are solved by hand. Ideas for statistics and probability exist (outlier fences, a flight along the regression line, a target at expected value ± σ, normally distributed wind); they need engine features such as random scatter and landing-zone targets.
+- The tests cover `libs/math`, `libs/statistics`, `libs/probability`, `libs/physics`, `libs/learning`, the lessons and levels of the game, the profiles (A32), the visibility rules (A33), the chance model and the Ableitungstrainer. The game loop, the input handling and the DOM interface have no automated tests.
+- Random exercises exist for four kinds only (line through two points, intersection of two lines, parabola from its vertex, the Ableitungstrainer). The generators and the exam draw use the unseeded `Math.random`; only the wind is seeded.
+- There are no exercises yet for category 8, nor for Funktionsscharen and Ortskurven. Automatic curve analysis and gradient-descent auto-aim (phases 04 and 05) are not built; the exercises in categories 4 and 5 are solved by hand.
+- Wind is horizontal and constant during a throw; there is no drag and no gust that changes during a flight. The landing distribution (B22) assumes that nothing is in the way, which the tests check for the zone level.
+- "🎲 100 Würfe simulieren" sits in the form where α and v₀ are typed, so it is offered only in the expert profile. In the student profile, Lernen still mentions it in the phase Werfen, but no button is shown.
 - Mistake counts are never reduced, so an early run of approach mistakes keeps recommending guided learning until mastery reaches 0.75.
-- `libs/statistics` and `libs/ai` are empty.
+- `libs/ai` is empty.
+
+### A31. Probability is its own engine, separate from statistics
+
+- **Decision:** `libs/probability` (`distributions.ts`, alias `@arcforge/probability`) holds counting (factorial, binomial coefficient, permutations, variations, combinations), Laplace probability, expected value, variance and σ of a discrete random variable, the binomial distribution, the normal distribution (density, distribution function via `erf`/`erfc`, quantile) and reproducible randomness (`mulberry32`, `sampleNormal` by Box–Muller). `libs/statistics` (`descriptive.ts`, `regression.ts`, alias `@arcforge/statistics`) describes data: mean, quantiles by the n·p rule of the FHNW course, quartiles, IQR, outlier fences, boxplot, variances, frequency table, mode, covariance, correlation, least-squares line and R². Both are pure functions on plain numbers and import nothing. The game joins them with the physics in `apps/game/src/chance.ts`, which has no PixiJS: a `Wind` W ~ N(μ, σ²) is drawn once per throw from a generator seeded by the level and applied as `RigidBody.acceleration` until the first impact; a `Zone` is a stretch of the floor; `touchdownX` computes the exact first floor contact from the state before the physics step; `landingDistribution` and `zoneProbability` give the theory, `simulateLandings` the Monte-Carlo counterpart behind "🎲 100 Würfe simulieren".
+- **Why:** Statistics describes data that exist, probability models data that do not exist yet; the course treats them as separate chapters, and the code keeps the same line. The two even have different variances on purpose: `sampleVariance` divides a sum of squares of data by n − 1, `distributionVariance` weights the squared deviations of the values of a random variable by their probabilities. The game also uses them differently: statistics only builds levels (the target positions are computed from the data), while probability runs during play (wind, simulation). A seeded generator, not `Math.random`, makes a "random" throw reproducible: a restart replays the same gusts, and a test of a simulation never flickers.
+- **Consequence:** The wind is a constant acceleration during a throw, so the integrator stays exact (A5), and the landing point X = x₀ + vx·T + ½·W·T² is linear in W and therefore normally distributed (B22). Theory, physics and simulation check each other: the tests require the physics engine to land where the formula says, with and without wind, and a seeded simulation of 4000 throws to hit the zone at the computed rate. With wind even the correct launch misses with probability 1 − P; such a miss, recognised when the error classifier finds nothing but rounding, is reported as "Pech mit dem Wind", records no mistake and counts as solved in an exam. The previewed curve is always the throw without wind. The libraries are larger than the levels need (all counting formulas, erfc with full relative accuracy in the tail), so new exercises need data, not new engine code.
+
+### A32. The learning profile is independent of the support level
+
+- **Decision:** Besides the support level (A21) the player chooses a profile (`Profile` in `apps/game/src/profile.ts`): `student` (the default) or `expert`. In `libs/learning/lesson.ts` every `Step` has a `kind`, `'math'` (default) for curriculum mathematics or `'physics'` for what only operates the simulation (vx, v₀, g, the launch angle when the exercise does not ask for it), and can be marked as a `key` result (Zielgrösse); `requiredSteps(lesson, profile)` returns the steps a profile has to calculate, and `keySteps(lesson)` the marked math steps, or the last math step if none is marked. `Lesson.transfer` marks exercises outside the exam curriculum (today the reflection at a wall). The game derives the rest: `lessonForProfile` drops physics steps and the physics skills (`PHYSICS_SKILLS`: *Wurfparabel (α, v₀)*, *Spiegelung*), `profileSkills` gives the skills of the mastery board, `inExam` keeps transfer exercises out of student exams. In the student profile Trainieren and Prüfung ask for the key results; "Prüfen und werfen" checks them with `checkStep` and, if all are right, throws the launch of the worked solution (`lesson.expected`). Wrong key results mean no throw: the attempt counts, a calculation mistake is recorded, and in an exam the task is missed. In Lernen the physics steps are left out, and in the phase Werfen the curve already shows the derived throw. The expert profile is the full exercise as before: α and v₀, or f(x). The profile is stored under `arcforge-profile-v1` and written to the URL as `profile` (A28).
+- **Why:** The exam of the module asks for the mathematics, not for the launch physics of a game. When a statistics exercise also demands vx and v₀, it measures two things at once, and a learner who knows the median but not the throw formula looks weak in statistics. Values the game derives are no evidence of competence, so the physics skills are not measured in the student profile. How much help someone gets and what they have to calculate are different questions; folding them into one scale would force a learner who wants exam practice without physics to take the guided mode as well, or the other way round.
+- **Consequence:** Four support levels times two profiles give eight combinations from the same lesson data; no lesson exists twice. Every lesson author has to classify the steps; the tests require, for every hand-made lesson and for samples of every generator, that the student version contains no physics step and no physics skill and, except for transfer exercises, has at least one key result. The error classifier still works on α and v₀ (A22), so it only has something to analyse in the expert profile: in the student profile the throw always uses the launch of the worked solution, and a wrong key result is filed as a calculation mistake without a more specific diagnosis.
+
+### A33. Given and sought: visibility is a pure function
+
+- **Decision:** Every world object of a level is *given* by default: it is stated in the task, or it is data or a drawn diagram, and it is always drawn. An object whose position is a calculated result, such as a bullseye in a vertex or a bin at the mean, carries `sought: true`; this works for bullseyes, bins, points, markers, guides and zones. `apps/game/src/visibility.ts` decides what may be drawn, without PixiJS: `soughtVisible({ mode, phase, revealed, solved })` is the rule table (`free` always; `learn` from phase 3, Werfen, `LEARN_REVEAL_PHASE`; `train` only after "🎯 Ziel zeigen"; `exam` never; anything once solved), `isShown`, `visibleObjects` and `hasSought` apply it to a level. `Interface.applyVisibility` computes the flag and sets `Game.revealSought`; the game only asks `shown(object)` when drawing, and draws a target once it has been hit. A hidden target stays in the physics world, so a hit still counts. "🎯 Ziel zeigen" is offered only when the level has something sought, and sets the help flag. Lernen without a lesson behaves like Trainieren.
+- **Why:** The picture must not be the solution. A bullseye drawn on the vertex of a parabola, or a bin standing at x̄, lets the player read the answer off the grid instead of calculating it. How much may be seen depends on the support level, as everything else about help does (A21), and it is the same rule for every level, so it belongs in one function of four values rather than in the drawing code of each object. A pure function can be tested against every level without a browser.
+- **Consequence:** The tests check the rule table, that for every level no sought object is drawn before it may be and every given object always is, that exactly the expected levels and random exercises have sought objects, and that the task text does not leak them: no key result appears among the given numbers (with a short, checked list of genuine coincidences), and no sought target is written as a point (x | y) in the task. A forgotten flag shows a target too early, and the list of expected levels in the tests is what catches it. The `G` overlay "👁 Gesucht" is something else: it marks what the exercise asks for, never where the answer is.
 
 ---
 
@@ -749,9 +771,111 @@ v0²(m) = g·d²·(1 + m²) / (2·(d·m − h))
 minimum at m = 2:   v0 = √(24·g) ≈ 15.34;   the level's cap is that value + 0.15, rounded to 15.49
 ```
 
-### B19. Planned formulas (not yet implemented)
+### B19. Ableitungstrainer — `apps/game/src/derivative-trainer.ts`
 
-None of the following exists in the code. They are the intended content of phases 4 and 5 and of topics 5–8.
+A random function f is drawn on the board; the paper plane (g = 0) starts on the curve in P(x0 | f(x0)) and flies along the tangent.
+
+```text
+(a·xⁿ)′ = a·n·xⁿ⁻¹                     Potenzregel; sums are derived term by term
+(u·v)′  = u′·v + u·v′                   Produktregel
+(u / v)′ = (u′·v − u·v′) / v²           Quotientenregel
+f(x) = h(g(x))  →  f′(x) = h′(g(x))·g′(x)   Kettenregel
+
+t(x) = f′(x0)·(x − x0) + f(x0)          the flight path
+α    = arctan f′(x0)                    launch angle (a physics step)
+dx   = min(5, 4.5 / |f′(x0)|)           the bullseye sits on t at x0 + dx
+```
+
+### B20. Statistics — `libs/statistics/descriptive.ts`, `regression.ts`
+
+```text
+x̄   = (1/n)·Σ xi                                  mean
+x_p: sort x(1) ≤ … ≤ x(n), k = n·p                 quantile, n·p rule of the FHNW course
+     k integer:   x_p = (x(k) + x(k+1)) / 2
+     otherwise:   x_p = x(⌈k⌉)
+x̃   = x_0.5,  Q1 = x_0.25,  Q3 = x_0.75            median and quartiles
+IQR = Q3 − Q1,  R = x_max − x_min                  interquartile range, range
+fences: Q1 − c·IQR,  Q3 + c·IQR                    c = 1.5 (outliers), 3 (strong outliers)
+s²  = Σ (xi − x̄)² / (n − 1)                        sample variance, s = √s²
+σ²  = Σ (xi − μ)² / n                              population variance
+v   = s / x̄                                        coefficient of variation
+fj = hj / n,  Hj = h1 + … + hj,  Fj = Hj / n       frequency table
+```
+
+```text
+s_xy = Σ (xi − x̄)(yi − ȳ) / (n − 1)                sample covariance
+r    = Σ (xi − x̄)(yi − ȳ) / √( Σ (xi − x̄)² · Σ (yi − ȳ)² )     Pearson correlation
+b    = Σ (xi − x̄)(yi − ȳ) / Σ (xi − x̄)²            least-squares line ŷ = a + b·x
+a    = ȳ − b·x̄
+R²   = 1 − Σ (yi − ŷi)² / Σ (yi − ȳ)²  = r²         coefficient of determination
+```
+
+Placing a throw through two points (`throughTwo`, `speedOf` in `apps/game/src/levels-statistik.ts`), with u = x − x0:
+
+```text
+y = y0 + m·u − k·u²                    through (x1 | y1) and (x2 | y2): two linear equations for m and k
+v0 = √( g·(1 + m²) / (2k) )            from k = g·(1 + m²) / (2·v0²), as in B8
+```
+
+### B21. Probability — `libs/probability/distributions.ts`
+
+```text
+n! ,   C(n, k) = n! / (k!·(n − k)!)                 computed as a product of fractions, no n!
+permutations n!,  with repetition n! / (k1!·k2!·…)
+variations n! / (n − k)!,  with repetition nᵏ
+combinations C(n, k),  with repetition C(n + k − 1, k)
+P(A) = |A| / |Ω|                                    Laplace
+```
+
+```text
+E(X)   = Σ xi·pi                                    expected value
+Var(X) = Σ (xi − μ)²·pi,   σ = √Var(X)
+P(X = k) = C(n, k)·pᵏ·(1 − p)ⁿ⁻ᵏ                    binomial B(n, p)
+P(X ≤ k) = Σ_{i ≤ k} P(X = i),   E(X) = n·p,   σ = √(n·p·(1 − p))
+```
+
+```text
+φ(x) = 1/(σ·√(2π)) · e^( −(x − μ)² / (2σ²) )        normal density
+Φ(x) = ½·erfc( −z / √2 ),   z = (x − μ) / σ          distribution function
+erf:  series 2/√π·e^(−x²)·Σ 2ⁿ·x^(2n+1) / (1·3·…·(2n+1))   for |x| < 2.5
+erfc: Laplace's continued fraction (modified Lentz)       for x ≥ 2.5
+P(a ≤ X ≤ b) = Φ(b) − Φ(a)
+quantile: Acklam's rational approximation, then two Newton steps on Φ(z) − p = 0
+```
+
+```text
+mulberry32(seed)                                    seeded uniform numbers in [0, 1)
+z = √(−2·ln u1) · cos(2π·u2)  ~ N(0, 1)             Box–Muller, u1 ∈ (0, 1]
+```
+
+### B22. Wind and landing zones — `apps/game/src/chance.ts`
+
+```text
+W = μ + σ·Z,   Z ~ N(0, 1)                         one gust per throw, horizontal acceleration
+a_body = gravityScale·(0, −g) + (W, 0)             until the first impact (B7, B10)
+```
+
+Exact first floor contact, from the state before the physics step (`touchdownX`):
+
+```text
+y0 + vy·t + ½·ay·t² = y_floor                      smallest t ≥ 0
+x  = x0 + vx·t + ½·ax·t²
+```
+
+Landing point as a random variable (`landingDistribution`). The wind acts only horizontally, so the flight time T does not depend on it:
+
+```text
+y0 + vy·T − ½·g·T² = y_floor
+X    = x0 + vx·T + ½·W·T²                          linear in W, hence normal
+E(X) = x0 + vx·T + ½·μ·T²,   σ_X = ½·σ·T²
+P(in a zone) = Σ ( Φ(z2) − Φ(z1) )                 over the zones (zoneProbability)
+```
+
+The simulation (`simulateLandings`) throws n times with its own seeded stream and counts the hit rate = hits / n; the scene draws the landing points as a histogram with the curve n·w·φ(x) for bars of width w = 0.25·k.
+
+### B23. Planned formulas (not yet implemented)
+
+None of the following exists in the code. They are the intended content of phases 4 and 5.
 
 ```text
 θ = (α, v0)                                    the parameters to optimise
@@ -762,13 +886,4 @@ L(θ) = (x_hit(θ) − x_target)² + (y_hit(θ) − y_target)²
 θ ← θ − η·∇L(θ)                                gradient descent update, learning rate η
 
 ∂L/∂θi ≈ ( L(θ + h·ei) − L(θ − h·ei) ) / 2h    gradient by central differences (as in B4)
-```
-
-```text
-x̄  = (1/n)·Σ xi                                mean
-s² = (1/(n − 1))·Σ (xi − x̄)²                   sample variance
-hit rate = hits / throws
-
-φ(x) = 1/(σ·√(2π)) · e^( −(x − μ)² / (2σ²) )   normal distribution, for random deviations
-                                               of angle, speed and wind
 ```

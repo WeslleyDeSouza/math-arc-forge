@@ -1035,8 +1035,24 @@ export class Interface {
       button('primary', 'Werfen', () => {
         message.textContent = this.launchExpected() ?? '';
       }),
-      message,
     );
+    // Chance levels: the same comparison of hit rate and probability as in the expert form.
+    const simulated = el('p', 'simulated');
+    const expected = this.fullLesson()?.expected;
+    if (this.game.canSimulate && expected) {
+      wrapper.append(
+        button('', '🎲 100 Würfe simulieren', () => {
+          const error = this.game.simulateThrows(expected.angle, expected.speed ?? this.game.level.aim.speed, 100);
+          message.textContent = error ?? '';
+          const result = this.game.simulationResult;
+          simulated.textContent =
+            !error && result
+              ? `${result.n} simulierte Würfe: ${result.hits} in der Zone = ${(100 * result.rate).toFixed(1)} %  ·  berechnet: P = ${(100 * result.probability).toFixed(1)} %`
+              : '';
+        }),
+      );
+    }
+    wrapper.append(message, simulated);
     return wrapper;
   }
 
