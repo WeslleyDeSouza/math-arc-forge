@@ -20,7 +20,11 @@ export type Skill =
   | 'Wurfparabel (α, v₀)'
   | 'Ableitung & Tangente'
   | 'Kurvendiskussion'
-  | 'Optimierung';
+  | 'Optimierung'
+  | 'Beschreibende Statistik'
+  | 'Regression & Korrelation'
+  | 'Kombinatorik'
+  | 'Wahrscheinlichkeit & Verteilungen';
 
 /** Every skill that has exercises, in learning order. */
 export const SKILLS: Skill[] = [
@@ -34,10 +38,14 @@ export const SKILLS: Skill[] = [
   'Ableitung & Tangente',
   'Kurvendiskussion',
   'Optimierung',
+  'Beschreibende Statistik',
+  'Regression & Korrelation',
+  'Kombinatorik',
+  'Wahrscheinlichkeit & Verteilungen',
 ];
 
 /** Topics of the module that have no exercises yet. */
-export const PLANNED_SKILLS = ['Funktionsscharen & Ortskurven', 'Statistik & Wahrscheinlichkeit'];
+export const PLANNED_SKILLS = ['Funktionsscharen & Ortskurven', 'Machine Learning'];
 
 export type Lesson = GenericLesson<Skill>;
 
@@ -90,6 +98,7 @@ export function lineLesson(ax: number, ay: number, bx: number, by: number): Less
       },
       {
         prompt: 'm = Δy / Δx =',
+        key: true,
         why: 'Die Steigung sagt, wie steil der Flieger fliegen muss: wie viel er pro Schritt nach rechts steigt. Da du beide Seiten des Steigungsdreiecks kennst, teilst du die Höhe durch die Breite.',
         formula: 'm = Δy / Δx',
         values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['Δy', round(by - ay), 'aus Schritt 1'], ['Δx', round(bx - ax), 'aus Schritt 2']] },
@@ -97,6 +106,7 @@ export function lineLesson(ax: number, ay: number, bx: number, by: number): Less
       },
       {
         prompt: 'b = y_A − m·x_A =',
+        key: true,
         visual: { kind: 'line', m, b, from: ax, to: bx, label: `f: y = ${lineTerm(m, b)}` },
         why: 'Die Steigung allein legt die Bahn noch nicht fest – alle parallelen Geraden haben dieselbe. Damit die Bahn wirklich im Startpunkt A beginnt, muss A die Geradengleichung erfüllen; daraus folgt b.',
         formula: 'y_A = m·x_A + b  ⇒  b = y_A − m·x_A',
@@ -105,6 +115,8 @@ export function lineLesson(ax: number, ay: number, bx: number, by: number): Less
       },
       {
         prompt: 'α = arctan(m) in Grad =',
+        // the Steigungswinkel of a line is curriculum (FHNW linear functions)
+        key: true,
         visual: { kind: 'angle', x: ax, y: ay, degrees: deg(m), label: `α ≈ ${deg(m).toFixed(2)}°` },
         why: 'Der Winkel fehlt noch für den Wurf: Die Schleuder wird mit einem Winkel eingestellt, nicht mit einer Steigung. Im Steigungsdreieck ist tan α = Δy / Δx = m, also holt die Umkehrfunktion arctan den Winkel zurück.',
         formula: 'tan α = m  ⇒  α = arctan(m)',
@@ -138,6 +150,7 @@ export function intersectionLesson(ax: number, ay: number, m1: number, b1: numbe
     steps: [
       {
         prompt: 'x-Koordinate von S =',
+        key: true,
         why: `Die Zielscheibe sitzt dort, wo sich ${names[0]} und ${names[1]} kreuzen. In diesem Punkt haben beide Geraden bei gleichem x dieselbe Höhe – deshalb setzt du die beiden Funktionsterme gleich und löst nach x auf.`,
         formula: `${names[0]}(x) = ${names[1]}(x)  ⇒  m₁·x + b₁ = m₂·x + b₂  ⇒  x = (b₂ − b₁) / (m₁ − m₂)`,
         values: { head: ['Gerade', 'Steigung m', 'Achsenabschnitt b'], rows: [[names[0], round(m1), round(b1)], [names[1], round(m2), round(b2)]] },
@@ -145,6 +158,7 @@ export function intersectionLesson(ax: number, ay: number, m1: number, b1: numbe
       },
       {
         prompt: 'y-Koordinate von S =',
+        key: true,
         visual: { kind: 'point', x: xs, y: ys, label: `S(${round(xs)} | ${round(ys)})` },
         why: 'Um auf S zu zielen, brauchst du auch seine Höhe. Weil S auf beiden Geraden liegt, darfst du das gefundene x in eine beliebige der beiden einsetzen – beide liefern dasselbe y.',
         formula: `y_S = ${names[0]}(x_S) = m₁·x_S + b₁`,
@@ -161,6 +175,8 @@ export function intersectionLesson(ax: number, ay: number, m1: number, b1: numbe
       },
       {
         prompt: 'α = arctan(m) in Grad =',
+        // only the launch angle: the curriculum content is the intersection S
+        kind: 'physics',
         visual: { kind: 'angle', x: ax, y: ay, degrees: deg(m), label: `α ≈ ${deg(m).toFixed(2)}°` },
         why: 'Der Winkel fehlt noch für den Wurf: Die Schleuder wird mit α eingestellt, nicht mit m. Weil die Steigung der Tangens des Steigungswinkels ist, liefert arctan den Winkel.',
         formula: 'tan α = m  ⇒  α = arctan(m)',
@@ -194,6 +210,7 @@ export function vertexLesson(ax: number, ay: number, sx: number, sy: number, g: 
     steps: [
       {
         prompt: 'a =',
+        key: true,
         visual: { kind: 'parabola', a, b: -2 * a * sx, c: a * sx * sx + sy, from: ax, to: 2 * sx - ax, label: `f(x) = ${round(a)}·(x − ${sx})² + ${sy}` },
         why: 'Die Kugel soll ihren höchsten Punkt genau in S erreichen. In der Scheitelpunktform steckt S schon drin, unbekannt ist nur die Öffnung a – und die legt der Startpunkt A fest, weil die Bahn durch ihn gehen muss (Punktprobe).',
         formula: 'f(x_A) = y_A:  y_A = a·(x_A − x_S)² + y_S  ⇒  a = (y_A − y_S) / (x_A − x_S)²',
@@ -210,6 +227,7 @@ export function vertexLesson(ax: number, ay: number, sx: number, sy: number, g: 
       },
       {
         prompt: 'α = arctan f′(x_A) in Grad =',
+        kind: 'physics',
         visual: { kind: 'angle', x: ax, y: ay, degrees: deg(slope), label: `α ≈ ${deg(slope).toFixed(2)}°` },
         why: 'Der Winkel fehlt noch für den Wurf. Die Startsteigung ist der Tangens des Abwurfwinkels, also gewinnst du α mit der Umkehrfunktion arctan.',
         formula: 'tan α = f′(x_A)  ⇒  α = arctan f′(x_A)',
@@ -218,6 +236,7 @@ export function vertexLesson(ax: number, ay: number, sx: number, sy: number, g: 
       },
       {
         prompt: 'vx = √(g / (−2a)) =',
+        kind: 'physics',
         why: 'Jetzt geht es um die Stärke des Wurfs. Wie weit sich die Wurfparabel öffnet, hängt nur von g und der waagrechten Geschwindigkeit vx ab – je schneller nach vorne, desto flacher die Bahn. Darum löst du diese Beziehung nach vx auf.',
         formula: 'a = −g / (2·vx²)  ⇒  vx = √(g / (−2a))',
         values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['g', round(g), 'Erdbeschleunigung'], ['a', round(a), 'aus Schritt 1']] },
@@ -225,6 +244,7 @@ export function vertexLesson(ax: number, ay: number, sx: number, sy: number, g: 
       },
       {
         prompt: 'v₀ = vx · √(1 + f′(x_A)²) =',
+        kind: 'physics',
         why: 'Die Schleuder braucht die gesamte Abwurfgeschwindigkeit, nicht nur den waagrechten Anteil. vx und der senkrechte Anteil vy = vx·f′(x_A) bilden ein rechtwinkliges Dreieck; v₀ ist seine Hypotenuse (Pythagoras).',
         formula: 'v₀ = √(vx² + vy²) = vx·√(1 + f′(x_A)²)',
         values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['vx', round(vx, 2), 'aus Schritt 4'], ['f′(x_A)', round(slope), 'aus Schritt 2']] },
@@ -255,6 +275,7 @@ export const LESSONS: Record<string, Lesson> = {
 
   'Spiegelung: Einfallswinkel = Ausfallswinkel': {
     skills: ['Spiegelung', 'Steigung & Geradengleichung'],
+    transfer: true,
     given: ['Startpunkt A(4 | 3)', 'Ziel B(20 | 12)', 'Wand: der Mittelpunkt kehrt bei x = 30 um', 'ideal elastischer Stoss, geradliniger Flug'],
     sought: ['Spiegelpunkt B′', 'Gerade durch A und B′', 'Winkel α'],
     approach: {
@@ -268,10 +289,10 @@ export const LESSONS: Record<string, Lesson> = {
     theory: 'Beim Abprall an einer senkrechten Wand wechselt nur vx das Vorzeichen, vy bleibt gleich. Aus der Steigung m wird −m – das Spiegelbild der Bahn.',
     steps: [
       { prompt: 'x-Koordinate von B′ =', visual: { kind: 'point', x: 40, y: 12, label: 'B′(40 | 12)' }, why: 'Der direkte Weg zur Zielscheibe ist versperrt, also nutzt du die Wand als Bande. Weil Einfallswinkel = Ausfallswinkel gilt, darfst du B an der Wand spiegeln: B′ liegt gleich weit hinter der Wand wie B davor, auf derselben Höhe.', formula: 'x_B′ = x_W + (x_W − x_B) = 2·x_W − x_B,   y_B′ = y_B', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['x_W (Wand)', '30', 'Umkehrpunkt des Mittelpunkts'], ['x_B', '20', 'Ziel B'], ['y_B', '12', 'Ziel B']] }, answer: 40, hint: 'B ist 10 Einheiten vor der Wand (x = 30). B′ liegt gleich weit dahinter.', solution: 'x = 30 + (30 − 20) = 40  →  B′(40 | 12)' },
-      { prompt: 'm = Δy / Δx (von A nach B′) =', visual: { kind: 'triangle', from: [4, 3], to: [40, 12] }, why: 'Jetzt zielst du so, als wäre die Wand ein Fenster und B′ das Ziel. Für die Gerade von A nach B′ brauchst du ihre Steigung – bei zwei bekannten Punkten liefert sie die Steigungsformel.', formula: 'm = (y_B′ − y_A) / (x_B′ − x_A)', values: { head: ['Punkt', 'x', 'y'], rows: [['A (Startpunkt)', '4', '3'], ['B′ (aus Schritt 1)', '40', '12']] }, answer: 0.25, hint: 'Δy = 12 − 3, Δx = 40 − 4.', solution: 'm = 9 / 36 = 0.25' },
-      { prompt: 'b =', answer: 2, visual: { kind: 'line', m: 0.25, b: 2, from: 4, to: 40, label: 'f: y = 0.25x + 2' }, why: 'Damit die Bahn wirklich in A startet, muss A die Geradengleichung erfüllen. Mit der bekannten Steigung bleibt nur der Achsenabschnitt b als Unbekannte.', formula: 'y_A = m·x_A + b  ⇒  b = y_A − m·x_A', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['m', '0.25', 'aus Schritt 2'], ['x_A', '4', 'Startpunkt A'], ['y_A', '3', 'Startpunkt A']] }, hint: 'A einsetzen: 3 = 0.25·4 + b.', solution: 'b = 3 − 1 = 2' },
+      { prompt: 'm = Δy / Δx (von A nach B′) =', key: true, visual: { kind: 'triangle', from: [4, 3], to: [40, 12] }, why: 'Jetzt zielst du so, als wäre die Wand ein Fenster und B′ das Ziel. Für die Gerade von A nach B′ brauchst du ihre Steigung – bei zwei bekannten Punkten liefert sie die Steigungsformel.', formula: 'm = (y_B′ − y_A) / (x_B′ − x_A)', values: { head: ['Punkt', 'x', 'y'], rows: [['A (Startpunkt)', '4', '3'], ['B′ (aus Schritt 1)', '40', '12']] }, answer: 0.25, hint: 'Δy = 12 − 3, Δx = 40 − 4.', solution: 'm = 9 / 36 = 0.25' },
+      { prompt: 'b =', key: true, answer: 2, visual: { kind: 'line', m: 0.25, b: 2, from: 4, to: 40, label: 'f: y = 0.25x + 2' }, why: 'Damit die Bahn wirklich in A startet, muss A die Geradengleichung erfüllen. Mit der bekannten Steigung bleibt nur der Achsenabschnitt b als Unbekannte.', formula: 'y_A = m·x_A + b  ⇒  b = y_A − m·x_A', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['m', '0.25', 'aus Schritt 2'], ['x_A', '4', 'Startpunkt A'], ['y_A', '3', 'Startpunkt A']] }, hint: 'A einsetzen: 3 = 0.25·4 + b.', solution: 'b = 3 − 1 = 2' },
       { prompt: 'Aufprallhöhe f(30) =', visual: { kind: 'point', x: 30, y: 9.5, label: 'Aufprall (30 | 9.5)' }, why: 'Zur Kontrolle willst du wissen, auf welcher Höhe der Radiergummi die Wand trifft. Bis zur Wand fliegt er auf der Geraden f, also setzt du die Wandposition in f ein.', formula: 'Aufprallhöhe = f(x_W) = m·x_W + b', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['m', '0.25', 'aus Schritt 2'], ['b', '2', 'aus Schritt 3'], ['x_W', '30', 'Wand']] }, answer: 9.5, hint: 'f(x) = 0.25x + 2.', solution: 'f(30) = 7.5 + 2 = 9.5' },
-      { prompt: 'α in Grad =', answer: deg(0.25), visual: { kind: 'angle', x: 4, y: 3, degrees: deg(0.25), label: 'α ≈ 14.04°' }, why: 'Der Winkel fehlt noch für den Wurf: Die Schleuder wird mit einem Winkel eingestellt. Weil die Steigung der Tangens des Steigungswinkels ist, holst du α mit arctan zurück.', formula: 'tan α = m  ⇒  α = arctan(m)', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['m', '0.25', 'aus Schritt 2']] }, tolerance: 0.06, hint: 'α = arctan(0.25).', solution: 'α ≈ 14.04°' },
+      { prompt: 'α in Grad =', kind: 'physics', answer: deg(0.25), visual: { kind: 'angle', x: 4, y: 3, degrees: deg(0.25), label: 'α ≈ 14.04°' }, why: 'Der Winkel fehlt noch für den Wurf: Die Schleuder wird mit einem Winkel eingestellt. Weil die Steigung der Tangens des Steigungswinkels ist, holst du α mit arctan zurück.', formula: 'tan α = m  ⇒  α = arctan(m)', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['m', '0.25', 'aus Schritt 2']] }, tolerance: 0.06, hint: 'α = arctan(0.25).', solution: 'α ≈ 14.04°' },
     ],
     expected: { angle: deg(0.25), f: [0, 0.25, 2] },
   },
@@ -293,8 +314,8 @@ export const LESSONS: Record<string, Lesson> = {
     theory: `Ein Punkt liegt auf einer Kurve, wenn seine Koordinaten die Gleichung erfüllen. ${THROW_THEORY}`,
     steps: [
       { prompt: '(28 − 4)² =', why: 'Damit die Kugel im Mülleimer landet, muss die Bahn durch K gehen. Setzt du x = 28 in f ein, taucht der waagrechte Abstand zum Startpunkt im Quadrat auf – den rechnest du zuerst separat aus.', formula: '(x_K − x_A)²', values: { head: ['Punkt', 'x', 'y'], rows: [['A (Startpunkt)', '4', '3'], ['K (Öffnung)', '28', '1.6']] }, answer: 576, hint: '24 im Quadrat.', solution: '24² = 576' },
-      { prompt: 'k =', answer: 25.4 / 576, visual: { kind: 'parabola', a: -25.4 / 576, b: 1 + (8 * 25.4) / 576, c: -1 - (16 * 25.4) / 576, from: 4, to: 28, label: 'f(x) = 3 + (x − 4) − 0.0441·(x − 4)²' }, why: 'Jetzt machst du die Punktprobe: f(28) muss genau die Höhe der Öffnung ergeben. Weil k die einzige Unbekannte ist, entsteht eine lineare Gleichung, die du nach k auflöst.', formula: 'f(x_K) = y_K:  3 + (x_K − 4) − k·(x_K − 4)² = y_K  ⇒  k = (3 + (x_K − 4) − y_K) / (x_K − 4)²', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['x_K − 4', '24', 'Abstand zu A'], ['(x_K − 4)²', '576', 'aus Schritt 1'], ['y_K', '1.6', 'Öffnung K']] }, tolerance: 0.0003, hint: '3 + 24 − 576k = 1.6 nach k auflösen.', solution: '576k = 25.4  →  k ≈ 0.0441' },
-      { prompt: 'v₀ = √(g / k) =', why: 'Der Winkel ist fest, die Schleuder braucht nur noch die Abwurfgeschwindigkeit. k hängt über k = g / v₀² direkt mit v₀ zusammen, also stellst du diese Beziehung nach v₀ um.', formula: 'k = g / v₀²  ⇒  v₀ = √(g / k)', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['g', '9.81', 'Erdbeschleunigung'], ['k', '≈ 0.0441', 'aus Schritt 2']] }, answer: Math.sqrt(G / (25.4 / 576)), tolerance: 0.04, hint: 'k = g / v₀² umstellen. g = 9.81.', solution: 'v₀ = √(9.81 / 0.0441) ≈ 14.92' },
+      { prompt: 'k =', key: true, answer: 25.4 / 576, visual: { kind: 'parabola', a: -25.4 / 576, b: 1 + (8 * 25.4) / 576, c: -1 - (16 * 25.4) / 576, from: 4, to: 28, label: 'f(x) = 3 + (x − 4) − 0.0441·(x − 4)²' }, why: 'Jetzt machst du die Punktprobe: f(28) muss genau die Höhe der Öffnung ergeben. Weil k die einzige Unbekannte ist, entsteht eine lineare Gleichung, die du nach k auflöst.', formula: 'f(x_K) = y_K:  3 + (x_K − 4) − k·(x_K − 4)² = y_K  ⇒  k = (3 + (x_K − 4) − y_K) / (x_K − 4)²', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['x_K − 4', '24', 'Abstand zu A'], ['(x_K − 4)²', '576', 'aus Schritt 1'], ['y_K', '1.6', 'Öffnung K']] }, tolerance: 0.0003, hint: '3 + 24 − 576k = 1.6 nach k auflösen.', solution: '576k = 25.4  →  k ≈ 0.0441' },
+      { prompt: 'v₀ = √(g / k) =', kind: 'physics', why: 'Der Winkel ist fest, die Schleuder braucht nur noch die Abwurfgeschwindigkeit. k hängt über k = g / v₀² direkt mit v₀ zusammen, also stellst du diese Beziehung nach v₀ um.', formula: 'k = g / v₀²  ⇒  v₀ = √(g / k)', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['g', '9.81', 'Erdbeschleunigung'], ['k', '≈ 0.0441', 'aus Schritt 2']] }, answer: Math.sqrt(G / (25.4 / 576)), tolerance: 0.04, hint: 'k = g / v₀² umstellen. g = 9.81.', solution: 'v₀ = √(9.81 / 0.0441) ≈ 14.92' },
     ],
     expected: { angle: 45, speed: Math.sqrt(G / (25.4 / 576)), f: [-25.4 / 576, 1 + (8 * 25.4) / 576, -1 - (16 * 25.4) / 576] },
   },
@@ -314,8 +335,8 @@ export const LESSONS: Record<string, Lesson> = {
     theory: `Ohne Anfangssteigung fehlt der lineare Term: die Bahn ist eine nach unten geöffnete Parabel mit Scheitel im Abwurfpunkt. ${THROW_THEORY}`,
     steps: [
       { prompt: '(20 − 4)² =', why: 'Damit der Flieger die Zielscheibe trifft, muss die Bahn durch B gehen. Beim Einsetzen von x = 20 brauchst du den waagrechten Abstand zum Abwurfpunkt im Quadrat.', formula: '(x_B − x_A)²', values: { head: ['Punkt', 'x', 'y'], rows: [['A (Abwurfpunkt)', '4', '3'], ['B (Ziel)', '20', '1.6']] }, answer: 256, hint: '16 im Quadrat.', solution: '16² = 256' },
-      { prompt: 'k =', answer: 1.4 / 256, visual: { kind: 'parabola', a: -1.4 / 256, b: (8 * 1.4) / 256, c: 3 - (16 * 1.4) / 256, from: 4, to: 20, label: 'f(x) = 3 − 0.00547·(x − 4)²' }, why: 'Mit der Punktprobe f(20) = 1.6 legst du fest, wie stark die Bahn bis zum Ziel absinkt. k ist die einzige Unbekannte, also löst du die Gleichung nach k auf.', formula: 'f(x_B) = y_B:  3 − k·(x_B − 4)² = y_B  ⇒  k = (3 − y_B) / (x_B − 4)²', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['(x_B − 4)²', '256', 'aus Schritt 1'], ['y_A', '3', 'Abwurfhöhe'], ['y_B', '1.6', 'Ziel B']] }, tolerance: 0.00004, hint: '3 − 256k = 1.6 nach k auflösen.', solution: '256k = 1.4  →  k ≈ 0.00547' },
-      { prompt: 'v₀ = √(g / (2k)) =', why: 'Beim waagrechten Wurf ist die ganze Abwurfgeschwindigkeit waagrecht, und k = g / (2·v₀²) verbindet sie mit der Krümmung der Bahn. Nach v₀ umgestellt, erhältst du die Geschwindigkeit für die Schleuder.', formula: 'k = g / (2·v₀²)  ⇒  v₀ = √(g / (2k))', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['g', '2.4525', 'Papierflieger (¼ von 9.81)'], ['k', '≈ 0.00547', 'aus Schritt 2']] }, answer: Math.sqrt(2.4525 / (2 * (1.4 / 256))), tolerance: 0.04, hint: 'g = 2.4525 (ein Viertel von 9.81).', solution: 'v₀ = √(2.4525 / 0.010938) ≈ 14.97' },
+      { prompt: 'k =', key: true, answer: 1.4 / 256, visual: { kind: 'parabola', a: -1.4 / 256, b: (8 * 1.4) / 256, c: 3 - (16 * 1.4) / 256, from: 4, to: 20, label: 'f(x) = 3 − 0.00547·(x − 4)²' }, why: 'Mit der Punktprobe f(20) = 1.6 legst du fest, wie stark die Bahn bis zum Ziel absinkt. k ist die einzige Unbekannte, also löst du die Gleichung nach k auf.', formula: 'f(x_B) = y_B:  3 − k·(x_B − 4)² = y_B  ⇒  k = (3 − y_B) / (x_B − 4)²', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['(x_B − 4)²', '256', 'aus Schritt 1'], ['y_A', '3', 'Abwurfhöhe'], ['y_B', '1.6', 'Ziel B']] }, tolerance: 0.00004, hint: '3 − 256k = 1.6 nach k auflösen.', solution: '256k = 1.4  →  k ≈ 0.00547' },
+      { prompt: 'v₀ = √(g / (2k)) =', kind: 'physics', why: 'Beim waagrechten Wurf ist die ganze Abwurfgeschwindigkeit waagrecht, und k = g / (2·v₀²) verbindet sie mit der Krümmung der Bahn. Nach v₀ umgestellt, erhältst du die Geschwindigkeit für die Schleuder.', formula: 'k = g / (2·v₀²)  ⇒  v₀ = √(g / (2k))', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['g', '2.4525', 'Papierflieger (¼ von 9.81)'], ['k', '≈ 0.00547', 'aus Schritt 2']] }, answer: Math.sqrt(2.4525 / (2 * (1.4 / 256))), tolerance: 0.04, hint: 'g = 2.4525 (ein Viertel von 9.81).', solution: 'v₀ = √(2.4525 / 0.010938) ≈ 14.97' },
     ],
     expected: { angle: 0, speed: Math.sqrt(2.4525 / (2 * (1.4 / 256))), f: [-1.4 / 256, (8 * 1.4) / 256, 3 - (16 * 1.4) / 256] },
   },
@@ -334,11 +355,11 @@ export const LESSONS: Record<string, Lesson> = {
     },
     theory: `Die Ableitung f′(x) ist die Steigung der Tangente im Punkt (x | f(x)) – also die Flugrichtung in diesem Moment. ${THROW_THEORY}`,
     steps: [
-      { prompt: 'k =', answer: 21 / 324, why: 'Die Kugel muss in P am richtigen Ort UND in Rollenrichtung fliegen – zwei Bedingungen für die zwei Unbekannten m und k. Du stellst die Steigungsbedingung nach m um und setzt sie in die Ortsbedingung ein (Einsetzverfahren), dann bleibt nur k.', formula: 'I: f(22) = 3 + 18m − 324k = 6   II: f′(22) = m − 2k·(22 − 4) = −1', values: { head: ['Bedingung', 'Bedeutung'], rows: [['f(22) = 6', 'P liegt auf der Flugbahn'], ['f′(22) = −1', 'Flugrichtung = Steigung der Rolle t'], ['f′(x) = m − 2k·(x − 4)', 'Ableitung des Ansatzes']] }, tolerance: 0.0004, hint: 'f′(22) = m − 36k = −1 → m = 36k − 1. Einsetzen in 3 + 18m − 324k = 6.', solution: '648k − 18 − 324k = 3  →  324k = 21  →  k ≈ 0.0648' },
-      { prompt: 'm = 36k − 1 =', visual: { kind: 'parabola', a: -21 / 324, b: 4 / 3 + (8 * 21) / 324, c: 3 - 16 / 3 - (16 * 21) / 324, from: 4, to: 22, label: 'f(x) = 3 + 4/3·(x − 4) − 0.0648·(x − 4)²' }, why: 'Mit k ist die zweite Unbekannte schnell gefunden: Du setzt k in die nach m umgestellte Steigungsbedingung II ein.', formula: 'II: m − 36k = −1  ⇒  m = 36k − 1', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['k', '21/324 ≈ 0.0648', 'aus Schritt 1']] }, answer: 4 / 3, tolerance: 0.006, hint: 'k von eben einsetzen.', solution: 'm = 36·(21/324) − 1 = 4/3 ≈ 1.3333' },
-      { prompt: 'α = arctan(m) in Grad =', answer: deg(4 / 3), visual: { kind: 'angle', x: 4, y: 3, degrees: deg(4 / 3), label: 'α ≈ 53.13°' }, why: 'Im Ansatz ist m genau die Steigung im Startpunkt, denn f′(4) = m. Für die Schleuder brauchst du daraus den Abwurfwinkel.', formula: 'f′(4) = m = tan α  ⇒  α = arctan(m)', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['m', '4/3', 'aus Schritt 2']] }, tolerance: 0.06, hint: 'm ist die Startsteigung f′(4).', solution: 'α ≈ 53.13°' },
-      { prompt: 'vx = √(g / (2k)) =', why: 'Jetzt geht es um die Wurfstärke. Der Faktor vor (x − 4)² ist −k, und für jede Wurfparabel gilt: Öffnung = −g / (2·vx²). Daraus löst du die waagrechte Geschwindigkeit vx.', formula: 'k = g / (2·vx²)  ⇒  vx = √(g / (2k))', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['g', '9.81', 'Erdbeschleunigung'], ['k', '≈ 0.0648', 'aus Schritt 1']] }, answer: Math.sqrt(G / (2 * (21 / 324))), tolerance: 0.03, hint: 'k = g / (2·vx²), g = 9.81.', solution: 'vx ≈ 8.70' },
-      { prompt: 'v₀ = vx · √(1 + m²) =', why: 'Die Schleuder braucht die gesamte Abwurfgeschwindigkeit. vx und der senkrechte Anteil vy = vx·m bilden ein rechtwinkliges Dreieck, v₀ ist seine Hypotenuse (Pythagoras).', formula: 'v₀ = √(vx² + vy²) = vx·√(1 + m²)', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['vx', '≈ 8.70', 'aus Schritt 4'], ['m', '4/3', 'aus Schritt 2']] }, answer: Math.sqrt(G / (2 * (21 / 324))) * (5 / 3), tolerance: 0.04, hint: '√(1 + (4/3)²) = 5/3.', solution: 'v₀ ≈ 8.70 · 1.6667 ≈ 14.50' },
+      { prompt: 'k =', key: true, answer: 21 / 324, why: 'Die Kugel muss in P am richtigen Ort UND in Rollenrichtung fliegen – zwei Bedingungen für die zwei Unbekannten m und k. Du stellst die Steigungsbedingung nach m um und setzt sie in die Ortsbedingung ein (Einsetzverfahren), dann bleibt nur k.', formula: 'I: f(22) = 3 + 18m − 324k = 6   II: f′(22) = m − 2k·(22 − 4) = −1', values: { head: ['Bedingung', 'Bedeutung'], rows: [['f(22) = 6', 'P liegt auf der Flugbahn'], ['f′(22) = −1', 'Flugrichtung = Steigung der Rolle t'], ['f′(x) = m − 2k·(x − 4)', 'Ableitung des Ansatzes']] }, tolerance: 0.0004, hint: 'f′(22) = m − 36k = −1 → m = 36k − 1. Einsetzen in 3 + 18m − 324k = 6.', solution: '648k − 18 − 324k = 3  →  324k = 21  →  k ≈ 0.0648' },
+      { prompt: 'm = 36k − 1 =', key: true, visual: { kind: 'parabola', a: -21 / 324, b: 4 / 3 + (8 * 21) / 324, c: 3 - 16 / 3 - (16 * 21) / 324, from: 4, to: 22, label: 'f(x) = 3 + 4/3·(x − 4) − 0.0648·(x − 4)²' }, why: 'Mit k ist die zweite Unbekannte schnell gefunden: Du setzt k in die nach m umgestellte Steigungsbedingung II ein.', formula: 'II: m − 36k = −1  ⇒  m = 36k − 1', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['k', '21/324 ≈ 0.0648', 'aus Schritt 1']] }, answer: 4 / 3, tolerance: 0.006, hint: 'k von eben einsetzen.', solution: 'm = 36·(21/324) − 1 = 4/3 ≈ 1.3333' },
+      { prompt: 'α = arctan(m) in Grad =', kind: 'physics', answer: deg(4 / 3), visual: { kind: 'angle', x: 4, y: 3, degrees: deg(4 / 3), label: 'α ≈ 53.13°' }, why: 'Im Ansatz ist m genau die Steigung im Startpunkt, denn f′(4) = m. Für die Schleuder brauchst du daraus den Abwurfwinkel.', formula: 'f′(4) = m = tan α  ⇒  α = arctan(m)', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['m', '4/3', 'aus Schritt 2']] }, tolerance: 0.06, hint: 'm ist die Startsteigung f′(4).', solution: 'α ≈ 53.13°' },
+      { prompt: 'vx = √(g / (2k)) =', kind: 'physics', why: 'Jetzt geht es um die Wurfstärke. Der Faktor vor (x − 4)² ist −k, und für jede Wurfparabel gilt: Öffnung = −g / (2·vx²). Daraus löst du die waagrechte Geschwindigkeit vx.', formula: 'k = g / (2·vx²)  ⇒  vx = √(g / (2k))', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['g', '9.81', 'Erdbeschleunigung'], ['k', '≈ 0.0648', 'aus Schritt 1']] }, answer: Math.sqrt(G / (2 * (21 / 324))), tolerance: 0.03, hint: 'k = g / (2·vx²), g = 9.81.', solution: 'vx ≈ 8.70' },
+      { prompt: 'v₀ = vx · √(1 + m²) =', kind: 'physics', why: 'Die Schleuder braucht die gesamte Abwurfgeschwindigkeit. vx und der senkrechte Anteil vy = vx·m bilden ein rechtwinkliges Dreieck, v₀ ist seine Hypotenuse (Pythagoras).', formula: 'v₀ = √(vx² + vy²) = vx·√(1 + m²)', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['vx', '≈ 8.70', 'aus Schritt 4'], ['m', '4/3', 'aus Schritt 2']] }, answer: Math.sqrt(G / (2 * (21 / 324))) * (5 / 3), tolerance: 0.04, hint: '√(1 + (4/3)²) = 5/3.', solution: 'v₀ ≈ 8.70 · 1.6667 ≈ 14.50' },
     ],
     expected: { angle: deg(4 / 3), speed: Math.sqrt(G / (2 * (21 / 324))) * (5 / 3), f: [-21 / 324, 4 / 3 + (8 * 21) / 324, 3 - 16 / 3 - (16 * 21) / 324] },
   },
@@ -348,7 +369,11 @@ export const LESSONS: Record<string, Lesson> = {
     const lesson = lineLesson(-3, 3, 3, 1);
     lesson.skills = ['Steigung & Geradengleichung', 'Nullstellen'];
     lesson.sought = ['Steigung m und Achsenabschnitt b', 'Nullstelle von f', 'Winkel α'];
-    lesson.steps.splice(4, 0, { prompt: 'Nullstelle: x =', visual: { kind: 'point', x: 6, y: 0, label: 'N(6 | 0)' }, why: 'Die zweite Zielscheibe hängt dort, wo die Flugbahn die x-Achse kreuzt. Dort ist die Höhe 0, also setzt du f(x) = 0 und löst die lineare Gleichung nach x auf.', formula: 'f(x) = m·x + b = 0  ⇒  x = −b / m', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['m', '−1/3', 'aus Schritt 3'], ['b', '2', 'aus Schritt 4']] }, answer: 6, hint: 'f(x) = 0 setzen: −x/3 + 2 = 0.', solution: 'x/3 = 2  →  x = 6' });
+    lesson.steps.splice(4, 0, { prompt: 'Nullstelle: x =', key: true, visual: { kind: 'point', x: 6, y: 0, label: 'N(6 | 0)' }, why: 'Die zweite Zielscheibe hängt dort, wo die Flugbahn die x-Achse kreuzt. Dort ist die Höhe 0, also setzt du f(x) = 0 und löst die lineare Gleichung nach x auf.', formula: 'f(x) = m·x + b = 0  ⇒  x = −b / m', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['m', '−1/3', 'aus Schritt 3'], ['b', '2', 'aus Schritt 4']] }, answer: 6, hint: 'f(x) = 0 setzen: −x/3 + 2 = 0.', solution: 'x/3 = 2  →  x = 6' });
+    // the exercise asks for m, f and the root – here α is only the launch angle
+    const angle = lesson.steps[5];
+    angle.kind = 'physics';
+    delete angle.key;
     return lesson;
   })(),
 
@@ -368,13 +393,13 @@ export const LESSONS: Record<string, Lesson> = {
     },
     theory: `Ein Polynom 2. Grades hat drei Koeffizienten; drei Punkte legen es eindeutig fest. ${THROW_THEORY}`,
     steps: [
-      { prompt: 'a =', answer: -1, why: 'Damit die Kugel durch A, B und C fliegt, müssen alle drei Punkte die Gleichung f(x) = ax² + bx + c erfüllen – das gibt drei Gleichungen für drei Unbekannte. Durch Subtrahieren eliminierst du zuerst c und dann b, bis nur a übrig bleibt.', formula: 'I: a + b + c = 0   II: 9a + 3b + c = 2   III: 25a + 5b + c = −4', values: { head: ['Punkt', 'x', 'y'], rows: [['A (Start)', '1', '0'], ['B (Zielscheibe)', '3', '2'], ['C (Mülleimer)', '5', '−4']] }, hint: 'II − I: 8a + 2b = 2.  III − II: 16a + 2b = −6.  Subtrahieren.', solution: '8a = −8  →  a = −1' },
-      { prompt: 'b =', answer: 5, why: 'Mit a kennst du eine Unbekannte. Setzt du sie in eine Gleichung ein, in der c schon eliminiert ist, bleibt nur noch b.', formula: 'II − I:  8a + 2b = 2  ⇒  b = (2 − 8a) / 2', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['a', '−1', 'aus Schritt 1']] }, hint: 'a in 8a + 2b = 2 einsetzen.', solution: '−8 + 2b = 2  →  b = 5' },
-      { prompt: 'c =', answer: -4, visual: { kind: 'parabola', a: -1, b: 5, c: -4, from: 1, to: 5, label: 'f(x) = −x² + 5x − 4' }, why: 'Zum Schluss fehlt noch c. Jede der drei Ausgangsgleichungen eignet sich; Gleichung I aus Punkt A ist die einfachste.', formula: 'I: a + b + c = 0  ⇒  c = −a − b', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['a', '−1', 'aus Schritt 1'], ['b', '5', 'aus Schritt 2']] }, hint: 'a und b in I: a + b + c = 0 einsetzen.', solution: 'c = −(−1 + 5) = −4' },
+      { prompt: 'a =', key: true, answer: -1, why: 'Damit die Kugel durch A, B und C fliegt, müssen alle drei Punkte die Gleichung f(x) = ax² + bx + c erfüllen – das gibt drei Gleichungen für drei Unbekannte. Durch Subtrahieren eliminierst du zuerst c und dann b, bis nur a übrig bleibt.', formula: 'I: a + b + c = 0   II: 9a + 3b + c = 2   III: 25a + 5b + c = −4', values: { head: ['Punkt', 'x', 'y'], rows: [['A (Start)', '1', '0'], ['B (Zielscheibe)', '3', '2'], ['C (Mülleimer)', '5', '−4']] }, hint: 'II − I: 8a + 2b = 2.  III − II: 16a + 2b = −6.  Subtrahieren.', solution: '8a = −8  →  a = −1' },
+      { prompt: 'b =', key: true, answer: 5, why: 'Mit a kennst du eine Unbekannte. Setzt du sie in eine Gleichung ein, in der c schon eliminiert ist, bleibt nur noch b.', formula: 'II − I:  8a + 2b = 2  ⇒  b = (2 − 8a) / 2', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['a', '−1', 'aus Schritt 1']] }, hint: 'a in 8a + 2b = 2 einsetzen.', solution: '−8 + 2b = 2  →  b = 5' },
+      { prompt: 'c =', key: true, answer: -4, visual: { kind: 'parabola', a: -1, b: 5, c: -4, from: 1, to: 5, label: 'f(x) = −x² + 5x − 4' }, why: 'Zum Schluss fehlt noch c. Jede der drei Ausgangsgleichungen eignet sich; Gleichung I aus Punkt A ist die einfachste.', formula: 'I: a + b + c = 0  ⇒  c = −a − b', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['a', '−1', 'aus Schritt 1'], ['b', '5', 'aus Schritt 2']] }, hint: 'a und b in I: a + b + c = 0 einsetzen.', solution: 'c = −(−1 + 5) = −4' },
       { prompt: 'x-Koordinate des Scheitels =', answer: 2.5, visual: { kind: 'point', x: 2.5, y: 2.25, label: 'S(2.5 | 2.25)' }, why: 'Der Scheitel ist der höchste Punkt der Flugbahn – dort muss die Kugel über alle Hindernisse kommen. Weil die Tangente dort waagrecht ist, liefert f′(x) = 0 die Scheitelstelle.', formula: 'f′(x) = 2ax + b = 0  ⇒  x_S = −b / (2a)', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['a', '−1', 'aus Schritt 1'], ['b', '5', 'aus Schritt 2']] }, hint: 'xs = −b / (2a), oder die Mitte der Nullstellen 1 und 4.', solution: 'xs = −5 / −2 = 2.5,  S(2.5 | 2.25)' },
       { prompt: 'f′(1) =', visual: { kind: 'line', m: 3, b: -3, from: 1, to: 2, label: 't: y = 3x − 3' }, why: 'Die Kugel startet in A. Ihre Startrichtung ist die Steigung der Flugbahn dort, also die Ableitung an der Stelle x_A.', formula: 'f(x) = ax² + bx + c  ⇒  f′(x) = 2ax + b', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['a', '−1', 'aus Schritt 1'], ['b', '5', 'aus Schritt 2'], ['x_A', '1', 'Startpunkt A']] }, answer: 3, hint: 'f′(x) = 2ax + b = −2x + 5.', solution: 'f′(1) = −2 + 5 = 3' },
-      { prompt: 'α = arctan f′(1) in Grad =', visual: { kind: 'angle', x: 1, y: 0, degrees: deg(3), label: 'α ≈ 71.57°' }, why: 'Der Winkel fehlt noch für den Wurf. Die Startsteigung ist der Tangens des Abwurfwinkels, also holst du α mit arctan zurück.', formula: 'tan α = f′(x_A)  ⇒  α = arctan f′(x_A)', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['f′(1)', '3', 'aus Schritt 5']] }, answer: deg(3), tolerance: 0.06, hint: 'Startsteigung = tan α.', solution: 'α ≈ 71.57°' },
-      { prompt: 'v₀ = √(g / 2) · √(1 + 3²) =', why: 'Jetzt fehlt die Wurfstärke. Die Öffnung a verrät über a = −g / (2·vx²) die waagrechte Geschwindigkeit; v₀ ist dann die Hypotenuse aus vx und vy = vx·f′(x_A).', formula: 'vx = √(g / (−2a)),   v₀ = vx·√(1 + f′(x_A)²)', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['g', '9.81', 'Erdbeschleunigung'], ['a', '−1', 'aus Schritt 1'], ['f′(1)', '3', 'aus Schritt 5']] }, answer: SQRT_G2 * Math.sqrt(10), tolerance: 0.03, hint: 'vx = √(g / (−2a)) mit a = −1.', solution: 'v₀ ≈ 2.215 · 3.162 ≈ 7.00' },
+      { prompt: 'α = arctan f′(1) in Grad =', kind: 'physics', visual: { kind: 'angle', x: 1, y: 0, degrees: deg(3), label: 'α ≈ 71.57°' }, why: 'Der Winkel fehlt noch für den Wurf. Die Startsteigung ist der Tangens des Abwurfwinkels, also holst du α mit arctan zurück.', formula: 'tan α = f′(x_A)  ⇒  α = arctan f′(x_A)', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['f′(1)', '3', 'aus Schritt 5']] }, answer: deg(3), tolerance: 0.06, hint: 'Startsteigung = tan α.', solution: 'α ≈ 71.57°' },
+      { prompt: 'v₀ = √(g / 2) · √(1 + 3²) =', kind: 'physics', why: 'Jetzt fehlt die Wurfstärke. Die Öffnung a verrät über a = −g / (2·vx²) die waagrechte Geschwindigkeit; v₀ ist dann die Hypotenuse aus vx und vy = vx·f′(x_A).', formula: 'vx = √(g / (−2a)),   v₀ = vx·√(1 + f′(x_A)²)', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['g', '9.81', 'Erdbeschleunigung'], ['a', '−1', 'aus Schritt 1'], ['f′(1)', '3', 'aus Schritt 5']] }, answer: SQRT_G2 * Math.sqrt(10), tolerance: 0.03, hint: 'vx = √(g / (−2a)) mit a = −1.', solution: 'v₀ ≈ 2.215 · 3.162 ≈ 7.00' },
     ],
     expected: { angle: deg(3), speed: SQRT_G2 * Math.sqrt(10), f: [-1, 5, -4] },
   },
@@ -393,11 +418,11 @@ export const LESSONS: Record<string, Lesson> = {
     },
     theory: `Normalform und Scheitelpunktform beschreiben dieselbe Parabel: a·(x − xs)² + ys = ax² − 2a·xs·x + (a·xs² + ys). ${THROW_THEORY}`,
     steps: [
-      { prompt: 'b =', answer: 8, why: 'Die Kugel soll ihren höchsten Punkt genau über dem Bücherstapel in S haben. Mit a und S schreibst du sofort die Scheitelpunktform hin; ausmultipliziert und mit −x² + bx + c verglichen, liefert sie b.', formula: 'a·(x − x_S)² + y_S = ax² − 2a·x_S·x + (a·x_S² + y_S)  ⇒  b = −2a·x_S', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['a', '−1', 'gegeben'], ['x_S', '4', 'Scheitelpunkt S'], ['y_S', '3', 'Scheitelpunkt S']] }, hint: '−(x − 4)² = −x² + 8x − 16.', solution: 'b = 8' },
-      { prompt: 'c =', answer: -13, visual: { kind: 'parabola', a: -1, b: 8, c: -13, from: 2, to: 6, label: 'f(x) = −x² + 8x − 13' }, why: 'Beim Koeffizientenvergleich bleibt noch das konstante Glied übrig – das ist c.', formula: 'c = a·x_S² + y_S', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['a', '−1', 'gegeben'], ['x_S', '4', 'Scheitelpunkt S'], ['y_S', '3', 'Scheitelpunkt S']] }, hint: '−16 + 3.', solution: 'c = −13  →  f(x) = −x² + 8x − 13' },
+      { prompt: 'b =', key: true, answer: 8, why: 'Die Kugel soll ihren höchsten Punkt genau über dem Bücherstapel in S haben. Mit a und S schreibst du sofort die Scheitelpunktform hin; ausmultipliziert und mit −x² + bx + c verglichen, liefert sie b.', formula: 'a·(x − x_S)² + y_S = ax² − 2a·x_S·x + (a·x_S² + y_S)  ⇒  b = −2a·x_S', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['a', '−1', 'gegeben'], ['x_S', '4', 'Scheitelpunkt S'], ['y_S', '3', 'Scheitelpunkt S']] }, hint: '−(x − 4)² = −x² + 8x − 16.', solution: 'b = 8' },
+      { prompt: 'c =', key: true, answer: -13, visual: { kind: 'parabola', a: -1, b: 8, c: -13, from: 2, to: 6, label: 'f(x) = −x² + 8x − 13' }, why: 'Beim Koeffizientenvergleich bleibt noch das konstante Glied übrig – das ist c.', formula: 'c = a·x_S² + y_S', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['a', '−1', 'gegeben'], ['x_S', '4', 'Scheitelpunkt S'], ['y_S', '3', 'Scheitelpunkt S']] }, hint: '−16 + 3.', solution: 'c = −13  →  f(x) = −x² + 8x − 13' },
       { prompt: 'f′(2) =', visual: { kind: 'line', m: 4, b: -9, from: 2, to: 3, label: 't: y = 4x − 9' }, why: 'Die Kugel startet in A. In welche Richtung sie losfliegt, sagt die Steigung der Flugbahn dort – also die Ableitung an der Stelle x_A.', formula: 'f(x) = ax² + bx + c  ⇒  f′(x) = 2ax + b', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['a', '−1', 'gegeben'], ['b', '8', 'aus Schritt 1'], ['x_A', '2', 'Startpunkt A']] }, answer: 4, hint: 'f′(x) = −2x + 8.', solution: 'f′(2) = 4' },
-      { prompt: 'α in Grad =', answer: deg(4), visual: { kind: 'angle', x: 2, y: -1, degrees: deg(4), label: 'α ≈ 75.96°' }, why: 'Der Winkel fehlt noch für den Wurf. Die Startsteigung ist der Tangens des Abwurfwinkels, also holst du α mit arctan zurück.', formula: 'tan α = f′(x_A)  ⇒  α = arctan f′(x_A)', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['f′(2)', '4', 'aus Schritt 3']] }, tolerance: 0.06, hint: 'α = arctan f′(2).', solution: 'α ≈ 75.96°' },
-      { prompt: 'v₀ = √(g / 2) · √(1 + 4²) =', why: 'Jetzt fehlt die Wurfstärke. Die Öffnung a liefert über a = −g / (2·vx²) die waagrechte Geschwindigkeit; v₀ ist die Hypotenuse aus vx und vy = vx·f′(x_A).', formula: 'vx = √(g / (−2a)),   v₀ = vx·√(1 + f′(x_A)²)', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['g', '9.81', 'Erdbeschleunigung'], ['a', '−1', 'gegeben'], ['f′(2)', '4', 'aus Schritt 3']] }, answer: SQRT_G2 * Math.sqrt(17), tolerance: 0.04, hint: 'vx = √(g / 2) ≈ 2.215.', solution: 'v₀ ≈ 2.215 · 4.123 ≈ 9.13' },
+      { prompt: 'α in Grad =', kind: 'physics', answer: deg(4), visual: { kind: 'angle', x: 2, y: -1, degrees: deg(4), label: 'α ≈ 75.96°' }, why: 'Der Winkel fehlt noch für den Wurf. Die Startsteigung ist der Tangens des Abwurfwinkels, also holst du α mit arctan zurück.', formula: 'tan α = f′(x_A)  ⇒  α = arctan f′(x_A)', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['f′(2)', '4', 'aus Schritt 3']] }, tolerance: 0.06, hint: 'α = arctan f′(2).', solution: 'α ≈ 75.96°' },
+      { prompt: 'v₀ = √(g / 2) · √(1 + 4²) =', kind: 'physics', why: 'Jetzt fehlt die Wurfstärke. Die Öffnung a liefert über a = −g / (2·vx²) die waagrechte Geschwindigkeit; v₀ ist die Hypotenuse aus vx und vy = vx·f′(x_A).', formula: 'vx = √(g / (−2a)),   v₀ = vx·√(1 + f′(x_A)²)', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['g', '9.81', 'Erdbeschleunigung'], ['a', '−1', 'gegeben'], ['f′(2)', '4', 'aus Schritt 3']] }, answer: SQRT_G2 * Math.sqrt(17), tolerance: 0.04, hint: 'vx = √(g / 2) ≈ 2.215.', solution: 'v₀ ≈ 2.215 · 4.123 ≈ 9.13' },
     ],
     expected: { angle: deg(4), speed: SQRT_G2 * Math.sqrt(17), f: [-1, 8, -13] },
   },
@@ -417,11 +442,11 @@ export const LESSONS: Record<string, Lesson> = {
     theory: `f′(x) gibt für jedes x die Steigung der Kurve an. Wo sie 0 ist, liegt ein Extremum; das Vorzeichen von f″ sagt, ob Maximum oder Minimum. ${THROW_THEORY}`,
     steps: [
       { prompt: 'Linke Nullstelle x =', visual: { kind: 'point', x: 1, y: 0, label: 'N₁(1 | 0)' }, why: 'Die Kugel startet in der linken Nullstelle, also dort, wo die Bahn die Höhe 0 hat. Du setzt f(x) = 0; für diese quadratische Gleichung hilft Faktorisieren oder die Mitternachtsformel.', formula: 'ax² + bx + c = 0  ⇒  x₁,₂ = (−b ± √(b² − 4ac)) / (2a)', values: { head: ['Koeffizient', 'Wert'], rows: [['a', '−1'], ['b', '4'], ['c', '−3']] }, answer: 1, hint: 'x² − 4x + 3 = (x − 1)(x − 3).', solution: 'x₁ = 1, x₂ = 3' },
-      { prompt: 'x-Koordinate des Scheitels =', answer: 2, visual: { kind: 'point', x: 2, y: 1, label: 'S(2 | 1)' }, why: 'Die Zielscheibe hängt im Scheitelpunkt. Dort steigt die Bahn nicht mehr und fällt noch nicht – die Tangente ist waagrecht, also suchst du die Stelle mit f′(x) = 0.', formula: 'f′(x) = 2ax + b = 0  ⇒  x_S = −b / (2a)', values: { head: ['Koeffizient', 'Wert'], rows: [['a', '−1'], ['b', '4']] }, hint: 'f′(x) = −2x + 4 = 0.', solution: 'x = 2,  S(2 | 1),  f″ = −2 < 0 → Maximum' },
-      { prompt: 'Steigung der Tangente in P: f′(3) =', why: 'In P muss die Kugel genau in Richtung der Röhre fliegen. Die Röhre liegt auf der Tangente, und deren Steigung ist die Ableitung an der Berührstelle.', formula: 'm_t = f′(x_P)  mit  f′(x) = 2ax + b', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['a', '−1', 'aus f(x)'], ['b', '4', 'aus f(x)'], ['x_P', '3', 'Berührpunkt P']] }, answer: -2, hint: 'x = 3 in f′(x) = −2x + 4 einsetzen.', solution: 'f′(3) = −2' },
-      { prompt: 'Achsenabschnitt b der Tangente =', visual: { kind: 'line', m: -2, b: 6, from: 2.5, to: 4, label: 't: y = −2x + 6' }, why: 'Die Steigung allein legt die Tangente nicht fest – sie muss auch durch P gehen. P ist die rechte Nullstelle aus Schritt 1, seine Höhe ist also 0.', formula: 'y_P = m_t·x_P + b  ⇒  b = y_P − m_t·x_P', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['m_t', '−2', 'aus Schritt 3'], ['x_P', '3', 'Berührpunkt P'], ['y_P', '0', 'f(3), rechte Nullstelle aus Schritt 1']] }, answer: 6, hint: 'P(3 | 0) in y = −2x + b einsetzen.', solution: '0 = −6 + b  →  t: y = −2x + 6' },
-      { prompt: 'Startwinkel α = arctan f′(1) in Grad =', visual: { kind: 'angle', x: 1, y: 0, degrees: deg(2), label: 'α ≈ 63.43°' }, why: 'Der Winkel fehlt noch für den Wurf. Die Kugel startet in der linken Nullstelle; die Steigung der Bahn dort ist der Tangens des Abwurfwinkels.', formula: 'tan α = f′(x₁)  ⇒  α = arctan f′(x₁),   f′(x) = −2x + 4', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['x₁', '1', 'aus Schritt 1']] }, answer: deg(2), tolerance: 0.06, hint: 'f′(1) = 2.', solution: 'α ≈ 63.43°' },
-      { prompt: 'v₀ = √(g / 2) · √(1 + 2²) =', why: 'Jetzt fehlt die Wurfstärke. Die Öffnung a liefert über a = −g / (2·vx²) die waagrechte Geschwindigkeit; v₀ ist die Hypotenuse aus vx und vy = vx·f′(x₁).', formula: 'vx = √(g / (−2a)),   v₀ = vx·√(1 + f′(x₁)²)', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['g', '9.81', 'Erdbeschleunigung'], ['a', '−1', 'aus f(x)'], ['f′(1)', '2', 'aus Schritt 5']] }, answer: SQRT_G2 * Math.sqrt(5), tolerance: 0.03, hint: 'vx = √(g / 2) ≈ 2.215.', solution: 'v₀ ≈ 2.215 · 2.236 ≈ 4.95' },
+      { prompt: 'x-Koordinate des Scheitels =', key: true, answer: 2, visual: { kind: 'point', x: 2, y: 1, label: 'S(2 | 1)' }, why: 'Die Zielscheibe hängt im Scheitelpunkt. Dort steigt die Bahn nicht mehr und fällt noch nicht – die Tangente ist waagrecht, also suchst du die Stelle mit f′(x) = 0.', formula: 'f′(x) = 2ax + b = 0  ⇒  x_S = −b / (2a)', values: { head: ['Koeffizient', 'Wert'], rows: [['a', '−1'], ['b', '4']] }, hint: 'f′(x) = −2x + 4 = 0.', solution: 'x = 2,  S(2 | 1),  f″ = −2 < 0 → Maximum' },
+      { prompt: 'Steigung der Tangente in P: f′(3) =', key: true, why: 'In P muss die Kugel genau in Richtung der Röhre fliegen. Die Röhre liegt auf der Tangente, und deren Steigung ist die Ableitung an der Berührstelle.', formula: 'm_t = f′(x_P)  mit  f′(x) = 2ax + b', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['a', '−1', 'aus f(x)'], ['b', '4', 'aus f(x)'], ['x_P', '3', 'Berührpunkt P']] }, answer: -2, hint: 'x = 3 in f′(x) = −2x + 4 einsetzen.', solution: 'f′(3) = −2' },
+      { prompt: 'Achsenabschnitt b der Tangente =', key: true, visual: { kind: 'line', m: -2, b: 6, from: 2.5, to: 4, label: 't: y = −2x + 6' }, why: 'Die Steigung allein legt die Tangente nicht fest – sie muss auch durch P gehen. P ist die rechte Nullstelle aus Schritt 1, seine Höhe ist also 0.', formula: 'y_P = m_t·x_P + b  ⇒  b = y_P − m_t·x_P', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['m_t', '−2', 'aus Schritt 3'], ['x_P', '3', 'Berührpunkt P'], ['y_P', '0', 'f(3), rechte Nullstelle aus Schritt 1']] }, answer: 6, hint: 'P(3 | 0) in y = −2x + b einsetzen.', solution: '0 = −6 + b  →  t: y = −2x + 6' },
+      { prompt: 'Startwinkel α = arctan f′(1) in Grad =', kind: 'physics', visual: { kind: 'angle', x: 1, y: 0, degrees: deg(2), label: 'α ≈ 63.43°' }, why: 'Der Winkel fehlt noch für den Wurf. Die Kugel startet in der linken Nullstelle; die Steigung der Bahn dort ist der Tangens des Abwurfwinkels.', formula: 'tan α = f′(x₁)  ⇒  α = arctan f′(x₁),   f′(x) = −2x + 4', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['x₁', '1', 'aus Schritt 1']] }, answer: deg(2), tolerance: 0.06, hint: 'f′(1) = 2.', solution: 'α ≈ 63.43°' },
+      { prompt: 'v₀ = √(g / 2) · √(1 + 2²) =', kind: 'physics', why: 'Jetzt fehlt die Wurfstärke. Die Öffnung a liefert über a = −g / (2·vx²) die waagrechte Geschwindigkeit; v₀ ist die Hypotenuse aus vx und vy = vx·f′(x₁).', formula: 'vx = √(g / (−2a)),   v₀ = vx·√(1 + f′(x₁)²)', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['g', '9.81', 'Erdbeschleunigung'], ['a', '−1', 'aus f(x)'], ['f′(1)', '2', 'aus Schritt 5']] }, answer: SQRT_G2 * Math.sqrt(5), tolerance: 0.03, hint: 'vx = √(g / 2) ≈ 2.215.', solution: 'v₀ ≈ 2.215 · 2.236 ≈ 4.95' },
     ],
     expected: { angle: deg(2), speed: SQRT_G2 * Math.sqrt(5), f: [-1, 4, -3] },
   },
@@ -441,11 +466,11 @@ export const LESSONS: Record<string, Lesson> = {
     theory: 'Die Tangente berührt die Kurve in einem Punkt und hat dort dieselbe Steigung: t(x) = f′(x₀)·(x − x₀) + f(x₀).',
     steps: [
       { prompt: 'Kleinere Nullstelle x =', visual: { kind: 'point', x: -3, y: 0, label: 'N₁(−3 | 0)' }, why: 'Der Flieger startet in N₁, wo die Parabel die x-Achse schneidet. Dort ist die Höhe 0, also löst du die quadratische Gleichung f(x) = 0 – durch Faktorisieren oder mit der Mitternachtsformel.', formula: 'ax² + bx + c = 0  ⇒  x₁,₂ = (−b ± √(b² − 4ac)) / (2a)', values: { head: ['Koeffizient', 'Wert'], rows: [['a', '1'], ['b', '4'], ['c', '3']] }, answer: -3, hint: 'x² + 4x + 3 = (x + 1)(x + 3).', solution: 'x₁ = −3, x₂ = −1' },
-      { prompt: 'Steigung von t₁: f′(−3) =', why: 'Der Flieger gleitet entlang der Tangente t₁, also brauchst du ihre Steigung. Die Steigung einer Tangente ist die Ableitung an der Berührstelle N₁.', formula: 'm₁ = f′(x_N₁)  mit  f′(x) = 2ax + b', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['a', '1', 'aus f(x)'], ['b', '4', 'aus f(x)'], ['x_N₁', '−3', 'aus Schritt 1']] }, answer: -2, hint: 'f′(x) = 2x + 4.', solution: 'f′(−3) = −6 + 4 = −2' },
-      { prompt: 'Achsenabschnitt von t₁ =', visual: { kind: 'line', m: -2, b: -6, from: -3, to: -1, label: 't₁: y = −2x − 6' }, why: 'Für die vollständige Gleichung von t₁ fehlt noch der Achsenabschnitt. Die Tangente geht durch den Berührpunkt N₁, also setzt du ihn in y = m₁·x + b₁ ein.', formula: 'y_N₁ = m₁·x_N₁ + b₁  ⇒  b₁ = y_N₁ − m₁·x_N₁', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['m₁', '−2', 'aus Schritt 2'], ['x_N₁', '−3', 'aus Schritt 1'], ['y_N₁', '0', 'Nullstelle']] }, answer: -6, hint: 'N₁(−3 | 0) in y = −2x + b einsetzen.', solution: '0 = 6 + b  →  t₁: y = −2x − 6' },
+      { prompt: 'Steigung von t₁: f′(−3) =', key: true, why: 'Der Flieger gleitet entlang der Tangente t₁, also brauchst du ihre Steigung. Die Steigung einer Tangente ist die Ableitung an der Berührstelle N₁.', formula: 'm₁ = f′(x_N₁)  mit  f′(x) = 2ax + b', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['a', '1', 'aus f(x)'], ['b', '4', 'aus f(x)'], ['x_N₁', '−3', 'aus Schritt 1']] }, answer: -2, hint: 'f′(x) = 2x + 4.', solution: 'f′(−3) = −6 + 4 = −2' },
+      { prompt: 'Achsenabschnitt von t₁ =', key: true, visual: { kind: 'line', m: -2, b: -6, from: -3, to: -1, label: 't₁: y = −2x − 6' }, why: 'Für die vollständige Gleichung von t₁ fehlt noch der Achsenabschnitt. Die Tangente geht durch den Berührpunkt N₁, also setzt du ihn in y = m₁·x + b₁ ein.', formula: 'y_N₁ = m₁·x_N₁ + b₁  ⇒  b₁ = y_N₁ − m₁·x_N₁', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['m₁', '−2', 'aus Schritt 2'], ['x_N₁', '−3', 'aus Schritt 1'], ['y_N₁', '0', 'Nullstelle']] }, answer: -6, hint: 'N₁(−3 | 0) in y = −2x + b einsetzen.', solution: '0 = 6 + b  →  t₁: y = −2x − 6' },
       { prompt: 'Steigung von t₂: f′(0) =', visual: { kind: 'line', m: 4, b: 3, from: -2, to: 0.5, label: 't₂: y = 4x + 3' }, why: 'Die Zielscheibe hängt dort, wo t₁ die zweite Tangente t₂ schneidet. t₂ berührt f im y-Achsenabschnitt, und auch hier liefert die Ableitung die Steigung.', formula: 'm₂ = f′(0)  mit  f′(x) = 2ax + b;   t₂: y = m₂·x + f(0)', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['a', '1', 'aus f(x)'], ['b', '4', 'aus f(x)'], ['Berührpunkt', '(0 | 3)', 'f(0) = c']] }, answer: 4, hint: 't₂ berührt f im y-Achsenabschnitt (0 | 3).', solution: 'f′(0) = 4  →  t₂: y = 4x + 3' },
-      { prompt: 'x-Koordinate von T =', visual: { kind: 'point', x: -1.5, y: -3, label: 'T(−1.5 | −3)' }, why: 'Die Zielscheibe sitzt im Schnittpunkt T der beiden Tangenten. Dort haben beide dieselbe Höhe, also setzt du die Geradengleichungen gleich und löst nach x auf.', formula: 't₁(x) = t₂(x)  ⇒  m₁·x + b₁ = m₂·x + b₂  ⇒  x = (b₂ − b₁) / (m₁ − m₂)', values: { head: ['Gerade', 'Steigung m', 'Achsenabschnitt b'], rows: [['t₁ (Schritt 2, 3)', '−2', '−6'], ['t₂ (Schritt 4)', '4', '3']] }, answer: -1.5, hint: '−2x − 6 = 4x + 3.', solution: '−6x = 9  →  x = −1.5,  T(−1.5 | −3)' },
-      { prompt: 'α = arctan(−2) in Grad =', visual: { kind: 'angle', x: -3, y: 0, degrees: deg(-2), label: 'α ≈ −63.43°' }, why: 'Der Winkel fehlt noch für den Wurf. Der Flieger gleitet geradlinig auf t₁, also ist der Abwurfwinkel der Steigungswinkel von t₁ – ein negatives Ergebnis heisst: schräg nach unten.', formula: 'tan α = m₁  ⇒  α = arctan(m₁)', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['m₁', '−2', 'aus Schritt 2']] }, answer: deg(-2), tolerance: 0.06, hint: 'Der Flieger folgt t₁, Steigung −2.', solution: 'α ≈ −63.43°' },
+      { prompt: 'x-Koordinate von T =', key: true, visual: { kind: 'point', x: -1.5, y: -3, label: 'T(−1.5 | −3)' }, why: 'Die Zielscheibe sitzt im Schnittpunkt T der beiden Tangenten. Dort haben beide dieselbe Höhe, also setzt du die Geradengleichungen gleich und löst nach x auf.', formula: 't₁(x) = t₂(x)  ⇒  m₁·x + b₁ = m₂·x + b₂  ⇒  x = (b₂ − b₁) / (m₁ − m₂)', values: { head: ['Gerade', 'Steigung m', 'Achsenabschnitt b'], rows: [['t₁ (Schritt 2, 3)', '−2', '−6'], ['t₂ (Schritt 4)', '4', '3']] }, answer: -1.5, hint: '−2x − 6 = 4x + 3.', solution: '−6x = 9  →  x = −1.5,  T(−1.5 | −3)' },
+      { prompt: 'α = arctan(−2) in Grad =', kind: 'physics', visual: { kind: 'angle', x: -3, y: 0, degrees: deg(-2), label: 'α ≈ −63.43°' }, why: 'Der Winkel fehlt noch für den Wurf. Der Flieger gleitet geradlinig auf t₁, also ist der Abwurfwinkel der Steigungswinkel von t₁ – ein negatives Ergebnis heisst: schräg nach unten.', formula: 'tan α = m₁  ⇒  α = arctan(m₁)', values: { head: ['Grösse', 'Wert', 'Herkunft'], rows: [['m₁', '−2', 'aus Schritt 2']] }, answer: deg(-2), tolerance: 0.06, hint: 'Der Flieger folgt t₁, Steigung −2.', solution: 'α ≈ −63.43°' },
     ],
     expected: { angle: deg(-2), f: [0, -2, -6] },
   },

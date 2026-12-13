@@ -7,6 +7,8 @@ export const alias = {
   '@arcforge/math': path('./libs/math/index.ts'),
   '@arcforge/physics': path('./libs/physics/index.ts'),
   '@arcforge/learning': path('./libs/learning/index.ts'),
+  '@arcforge/statistics': path('./libs/statistics/index.ts'),
+  '@arcforge/probability': path('./libs/probability/index.ts'),
   '@arcforge/renderer': path('./libs/renderer/pixi/index.ts'),
 };
 

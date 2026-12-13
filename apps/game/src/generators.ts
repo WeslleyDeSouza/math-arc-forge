@@ -1,4 +1,5 @@
 import { vec } from '@arcforge/math';
+import { derivativeLevel } from './derivative-trainer';
 import { intersectionLesson, lineLesson, vertexLesson } from './lessons';
 import type { LevelDef } from './levels';
 
@@ -110,6 +111,7 @@ function randomVertex(): LevelDef {
 export const GENERATORS: Record<string, (() => LevelDef)[]> = {
   'Lineare Funktionen': [randomLine, randomIntersection],
   'Quadratische Funktionen': [randomVertex],
+  Differentialrechnung: [() => derivativeLevel()],
 };
 
 export function randomLevel(topic: string): LevelDef | null {

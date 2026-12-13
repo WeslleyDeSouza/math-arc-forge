@@ -14,6 +14,8 @@
       "@arcforge/math": ["./libs/math/index.ts"],
       "@arcforge/physics": ["./libs/physics/index.ts"],
       "@arcforge/learning": ["./libs/learning/index.ts"],
+      "@arcforge/statistics": ["./libs/statistics/index.ts"],
+      "@arcforge/probability": ["./libs/probability/index.ts"],
       "@arcforge/renderer": ["./libs/renderer/pixi/index.ts"]
     }
   },

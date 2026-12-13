@@ -242,6 +242,54 @@ button {
 .panel.open {
   display: block;
 }
+.panel.pos-left,
+.panel.pos-right {
+  width: min(620px, 46vw);
+  margin-left: 0;
+  transform: none;
+  bottom: 84px;
+}
+.panel.pos-left {
+  left: 16px;
+}
+.panel.pos-right {
+  left: auto;
+  right: 16px;
+}
+.panel.pos-free {
+  bottom: auto;
+  margin-left: 0;
+  transform: none;
+}
+.panel-tools {
+  position: absolute;
+  top: -15px;
+  right: 14px;
+  display: flex;
+  gap: 4px;
+}
+.panel .panel-tools button,
+.panel-tools .grip {
+  padding: 1px 8px;
+  font-size: 12px;
+  line-height: 18px;
+  color: #fef3c7;
+  background: #10201e;
+  border: 1px solid rgba(253, 224, 71, 0.6);
+  border-radius: 8px;
+}
+.panel .panel-tools button.active {
+  color: #10201e;
+  background: var(--accent);
+}
+.panel-tools .grip {
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.panel-tools .grip:active {
+  cursor: grabbing;
+}
 .panel.waiting form {
   opacity: 0.45;
   pointer-events: none;
@@ -419,6 +467,13 @@ button {
 .panel .message {
   min-height: 0;
   color: #fda4af;
+}
+.panel .simulated {
+  color: #86efac;
+  font: 14px Consolas, 'Cascadia Mono', monospace;
+}
+.panel .simulated:empty {
+  display: none;
 }
 
 /* ── mastery, exam ── */

@@ -16,8 +16,10 @@ import {
 } from '@arcforge/math';
 import { PhysicsWorld, RigidBody, Trajectory, gravityVector, type CollisionEvent } from '@arcforge/physics';
 import { Camera, ParticleSystem, drawFunction, drawMarker, drawSegment, type ViewWindow } from '@arcforge/renderer';
+import { mulberry32, normalPdf, type Random } from '@arcforge/probability';
 import { Application, Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 import type { Visual } from '@arcforge/learning';
+import { landingDistribution, sampleWind, simulateLandings, touchdownX, zoneAt, zoneProbability } from './chance';
 import { ALL_LESSONS as LESSONS } from './lesson-index';
 import { AMMO, DEFAULT_VIEW, LEVELS, type AmmoKind, type LevelDef } from './levels';
 
@@ -48,6 +50,9 @@ const COLOR = {
 
 const SANS = 'Segoe UI, system-ui, -apple-system, sans-serif';
 const MONO = 'Consolas, "Cascadia Mono", Menlo, monospace';
+
+/** With an explicit sign: +0.83, −1.2 (for the wind). */
+const signed = (n: number): string => `${n < 0 ? '−' : '+'}${fmt(Math.abs(n))}`;
 
 /** Short number for coordinates: 3, −1.5, 0.33 — no trailing zeros. */
 export function num(n: number): string {
@@ -140,6 +145,22 @@ export class Game {
   private spin = 0;
   private trail: Vec2[] = [];
   private previousTrail: Vec2[] = [];
+
+  // ── chance (levels with wind and landing zones) ──
+  /** Seeded per level: restarting the level replays the same gusts. */
+  private windRandom: Random = mulberry32(1);
+  /** Separate stream for the simulation, so simulating does not change the next real gust. */
+  private simulationRandom: Random = mulberry32(2);
+  /** Wind of the current (or last) throw. */
+  private windNow: number | null = null;
+  /** Projectile state before the current physics step, to reconstruct the exact landing point. */
+  private preStep: { position: Vec2; velocity: Vec2; acceleration: Vec2 } | null = null;
+  private landed = false;
+  /** Where the last throw first touched the floor. */
+  private landingX: number | null = null;
+  private zoneHit = false;
+  /** "100 Würfe simulieren": landing points of simulated throws with one fixed launch. */
+  private simulation: { angle: number; speed: number; landings: number[]; hits: number } | null = null;
 
   // ── presentation ──
   private showMath = true;
@@ -244,6 +265,15 @@ export class Game {
     this.flight = null;
     this.trail = [];
     this.previousTrail = [];
+    const seed = level.wind?.seed ?? 1;
+    this.windRandom = mulberry32(seed);
+    this.simulationRandom = mulberry32(seed + 0x9e3779b9);
+    this.windNow = null;
+    this.preStep = null;
+    this.landed = false;
+    this.landingX = null;
+    this.zoneHit = false;
+    this.simulation = null;
     this.attempts = 0;
     this.phase = 'aiming';
     this.showSolution = false;
@@ -452,18 +482,78 @@ export class Game {
   launchFromSolution(angleDegrees: number, speed: number): string | null {
     if (this.phase !== 'aiming') return 'Warte, bis der Wurf zu Ende ist.';
     const angle = this.level.lockAngle ?? angleDegrees;
-    if (!Number.isFinite(angle) || Math.abs(angle) >= 90) return 'α muss zwischen −90° und 90° liegen.';
     speed = this.level.lockSpeed ?? speed;
+    const error = this.launchError(angle, speed);
+    if (error) return error;
+    this.aimAngle = toRadians(angle);
+    this.aimSpeed = speed;
+    this.commit();
+    return null;
+  }
+
+  /** Can this launch be thrown at all? An error text or null. */
+  private launchError(angle: number, speed: number): string | null {
+    if (!Number.isFinite(angle) || Math.abs(angle) >= 90) return 'α muss zwischen −90° und 90° liegen.';
     if (!Number.isFinite(speed) || speed <= 0) return 'v₀ muss eine positive Zahl sein.';
     if (speed > this.maxSpeed + 1e-9) {
       return this.level.maxSpeed === undefined
         ? `So fest kann niemand werfen: v₀ ≤ ${MAX_SPEED}.`
         : `In dieser Aufgabe geht höchstens v₀ = ${num(this.maxSpeed)} – suche den sparsameren Wurf.`;
     }
-    this.aimAngle = toRadians(angle);
-    this.aimSpeed = speed;
-    this.commit();
     return null;
+  }
+
+  /** The current aim: angle in degrees and v₀. */
+  get aim(): { angle: number; speed: number } {
+    return { angle: toDegrees(this.aimAngle), speed: this.aimSpeed };
+  }
+
+  /** True if the level has something random to simulate: wind and a landing zone. */
+  get canSimulate(): boolean {
+    return this.level.wind !== undefined && (this.level.zones?.length ?? 0) > 0;
+  }
+
+  /**
+   * "100 Würfe simulieren": n throws with the given launch, each with its own
+   * gust. They are computed with the landing formula (see chance.ts), not
+   * animated, and drawn as a histogram on the floor. Further calls with the
+   * same launch add up, so the hit rate can be watched settling towards the
+   * computed probability – the law of large numbers.
+   */
+  simulateThrows(angleDegrees: number, speed: number, n: number): string | null {
+    const { wind, zones } = this.level;
+    if (!wind || !zones?.length) return 'In dieser Aufgabe gibt es keinen Zufall zu simulieren.';
+    if (this.phase !== 'aiming') return 'Warte, bis der Wurf zu Ende ist.';
+    const angle = this.level.lockAngle ?? angleDegrees;
+    speed = this.level.lockSpeed ?? speed;
+    const error = this.launchError(angle, speed);
+    if (error) return error;
+    const previous = this.simulation;
+    const sim = previous && previous.angle === angle && previous.speed === speed ? previous : { angle, speed, landings: [], hits: 0 };
+    const velocity = new Trajectory({ origin: this.level.launcher, speed, angle: toRadians(angle), gravity: 0 }).velocity;
+    const landings = simulateLandings(this.level.launcher, velocity, this.effectiveGravity, wind, this.view.yMin, n, this.simulationRandom);
+    sim.landings.push(...landings);
+    sim.hits += landings.filter((x) => zoneAt(x, zones)).length;
+    this.simulation = sim;
+    return null;
+  }
+
+  /** The simulation so far next to the theory: n, hits, empirical rate and the computed probability. */
+  get simulationResult(): { n: number; hits: number; rate: number; probability: number; mean: number; sd: number } | null {
+    const sim = this.simulation;
+    const theory = this.simulationTheory();
+    if (!sim || sim.landings.length === 0 || !theory) return null;
+    const n = sim.landings.length;
+    return { n, hits: sim.hits, rate: sim.hits / n, probability: zoneProbability(theory, this.level.zones ?? []), ...theory };
+  }
+
+  /** Landing point of the simulated launch as a random variable X ~ N(mean, sd²). */
+  private simulationTheory(): { mean: number; sd: number } | null {
+    const sim = this.simulation;
+    const wind = this.level.wind;
+    if (!sim || !wind) return null;
+    const velocity = new Trajectory({ origin: this.level.launcher, speed: sim.speed, angle: toRadians(sim.angle), gravity: 0 }).velocity;
+    return landingDistribution(this.level.launcher, velocity, this.effectiveGravity, wind, this.view.yMin);
   }
 
   /**
@@ -592,6 +682,12 @@ export class Game {
     if (this.phase !== 'aiming' || this.aimSpeed <= 0) return;
     const trajectory = this.aimTrajectory();
     const ammo = AMMO[this.ammo];
+    // A fresh gust for every throw (LevelDef.wind); it acts until the first impact.
+    this.windNow = this.level.wind ? sampleWind(this.windRandom, this.level.wind) : null;
+    this.landed = false;
+    this.landingX = null;
+    this.zoneHit = false;
+    this.preStep = null;
     this.projectile = this.world.add(
       new RigidBody({
         position: this.level.launcher,
@@ -601,6 +697,7 @@ export class Game {
         restitution: ammo.restitution,
         friction: ammo.friction,
         gravityScale: ammo.gravityScale,
+        acceleration: vec(this.windNow ?? 0, 0),
         tag: 'ammo',
       }),
     );
@@ -632,6 +729,17 @@ export class Game {
   }
 
   private step(): void {
+    const flying = this.projectile;
+    // Remember the state before the step: if the ball hits the floor in it, the
+    // exact landing point is reconstructed from here (see land()).
+    this.preStep =
+      flying && !this.landed
+        ? {
+            position: flying.position,
+            velocity: flying.velocity,
+            acceleration: add(scale(this.world.gravity, flying.gravityScale), flying.acceleration),
+          }
+        : null;
     for (const event of this.world.step(FIXED_DT)) this.onCollision(event);
 
     const ammo = this.projectile;
@@ -655,6 +763,8 @@ export class Game {
 
     if (event.impactSpeed > 0) {
       this.flightValid = false;
+      // The wind only acts during the free flight.
+      ammo.acceleration = vec(0, 0);
       if (event.impactSpeed > 2.5) {
         this.shakeTime = Math.min(0.25, event.impactSpeed * 0.012);
         this.particles.burst(event.point, [0xffffff, 0xe2e8f0, 0xbfdbfe], {
@@ -666,6 +776,27 @@ export class Game {
         });
       }
     }
+    if (other.tag === 'floor' && !this.landed) this.land();
+  }
+
+  /**
+   * First contact with the floor. The ball touches it with its radius a
+   * moment before its centre would reach the floor line, and somewhere inside
+   * a 1/240 s step; so the landing point is the end of the free flight,
+   * extrapolated from the state before this step – exactly the X of the
+   * theory (chance.ts). Then: was it inside a landing zone?
+   */
+  private land(): void {
+    this.landed = true;
+    const pre = this.preStep;
+    const exact = pre ? touchdownX(pre.position, pre.velocity, pre.acceleration, this.view.yMin) : null;
+    const x = exact ?? this.projectile?.position.x ?? null;
+    this.landingX = x;
+    const zones = this.level.zones ?? [];
+    if (x === null || !zoneAt(x, zones)) return;
+    this.zoneHit = true;
+    this.confetti(vec(x, this.view.yMin));
+    this.checkSolved();
   }
 
   private hitTarget(body: RigidBody): void {
@@ -674,20 +805,28 @@ export class Game {
     this.targets.delete(body);
     this.world.remove(body);
     if (!target.isBin) target.sprite.destroy();
+    this.confetti(target.position);
+    this.checkSolved();
+  }
+
+  private confetti(position: Vec2): void {
     this.shakeTime = 0.25;
-    // Confetti!
-    this.particles.burst(target.position, [0xfde047, 0xf472b6, 0x60a5fa, 0x4ade80, 0xffffff], {
+    this.particles.burst(position, [0xfde047, 0xf472b6, 0x60a5fa, 0x4ade80, 0xffffff], {
       count: 46,
       speed: 8 * this.k,
       lifetime: 1.1,
       size: 0.13 * this.k,
       gravity: 7 * this.k,
     });
-    if (this.targets.size === 0) {
-      this.phase = 'solved';
-      this.onSolved(this.level, this.attempts);
-      this.onChange();
-    }
+  }
+
+  /** Solved when every bullseye and bin is hit and – if the level has landing zones – the throw landed in one. */
+  private checkSolved(): void {
+    if (this.phase !== 'flying' || this.targets.size > 0) return;
+    if ((this.level.zones?.length ?? 0) > 0 && !this.zoneHit) return;
+    this.phase = 'solved';
+    this.onSolved(this.level, this.attempts);
+    this.onChange();
   }
 
   private endFlight(): void {
@@ -756,7 +895,7 @@ export class Game {
       const fn = guide.fn ?? ((x: number) => quadratic.evaluate(x));
       drawFunction(g, cam, fn, guide.from, guide.to, { color: COLOR.guide, width: 2.5, alpha: 0.9 });
       const lx = guide.from + (guide.to - guide.from) * 0.12;
-      this.label(guide.label, vec(lx, fn(lx)), COLOR.guide, 6, -24);
+      if (guide.label) this.label(guide.label, vec(lx, fn(lx)), COLOR.guide, 6, -24);
     }
     const origin = level.launcher;
     drawMarker(g, cam, origin, 0xffffff, 4);
@@ -917,6 +1056,11 @@ export class Game {
       g.circle(s.x, s.y, 26 + 6 * pulse).stroke({ width: 3, color, alpha: pulse });
       this.label(`Ziel (${num(target.position.x)} | ${num(target.position.y)})`, target.position, color, 30, 14);
     }
+    for (const zone of level.zones ?? []) {
+      const middle = vec((zone.from + zone.to) / 2, this.view.yMin);
+      drawSegment(g, cam, vec(zone.from, this.view.yMin), vec(zone.to, this.view.yMin), { color, width: 6, alpha: pulse });
+      this.label(`Landezone ${num(zone.from)} ≤ x ≤ ${num(zone.to)}`, middle, color, -70, -40);
+    }
 
     // the list of what is asked for, top centre
     const { xMin, xMax, yMax } = this.view;
@@ -1010,6 +1154,9 @@ export class Game {
       drawSegment(this.sceneG, cam, ramp.from, ramp.to, { color: 0xf3dcbd, width: 2, alpha: 0.8 });
     }
     for (const body of this.blocks) this.drawBooks(body);
+    this.drawDataPoints();
+    this.drawMarkers();
+    this.drawZones();
 
     // Launcher, rubber band and ammunition
     const origin = this.level.launcher;
@@ -1055,6 +1202,7 @@ export class Game {
     const inspector = this.showMath ? this.drawMathOverlay() : [];
     if (this.showSought && this.phase !== 'solved') this.drawSought();
     this.drawCheck();
+    this.drawSimulation();
     if (this.phase === 'aiming') this.drawLessonVisuals();
     for (let i = this.labelsUsed; i < this.labelPool.length; i++) this.labelPool[i].visible = false;
 
@@ -1075,7 +1223,123 @@ export class Game {
     }
   }
 
+  /** Landing zones: a green strip on the floor; plus where the last throw came down. */
+  private drawZones(): void {
+    const g = this.sceneG;
+    const cam = this.camera;
+    const floor = this.view.yMin;
+    const zones = this.level.zones ?? [];
+    for (const zone of zones) {
+      const top = cam.toScreen(vec(zone.from, floor + 0.3 * this.k));
+      const bottom = cam.toScreen(vec(zone.to, floor));
+      g.rect(top.x, top.y, bottom.x - top.x, bottom.y - top.y).fill({ color: 0x4ade80, alpha: 0.35 }).stroke({ width: 2, color: 0x86efac });
+      this.label(zone.label ?? `${num(zone.from)} ≤ x ≤ ${num(zone.to)}`, vec(zone.from, floor), 0x86efac, 0, 8);
+    }
+    if (this.landingX !== null && (zones.length > 0 || this.level.wind)) {
+      const inside = zoneAt(this.landingX, zones) !== null;
+      const color = inside ? 0x86efac : COLOR.root;
+      drawMarker(g, cam, vec(this.landingX, floor), color, 6);
+      this.label(`x = ${fmt(this.landingX)}`, vec(this.landingX, floor), color, -26, -34);
+    }
+  }
+
+  /**
+   * The simulated landing points as a histogram on the floor, with the
+   * theory on top: n·Δx·φ(x) is the expected number of throws per bar of
+   * width Δx when X ~ N(μ, σ²).
+   */
+  private drawSimulation(): void {
+    const sim = this.simulation;
+    const theory = this.simulationTheory();
+    if (!sim || sim.landings.length === 0 || this.phase === 'solved') return;
+    const g = this.mathG;
+    const cam = this.camera;
+    const floor = this.view.yMin;
+    const zones = this.level.zones ?? [];
+    const width = 0.25 * this.k;
+    const n = sim.landings.length;
+    const counts = new Map<number, number>();
+    for (const x of sim.landings) {
+      const bar = Math.floor(x / width);
+      counts.set(bar, (counts.get(bar) ?? 0) + 1);
+    }
+    const curve = (x: number) => (theory && theory.sd > 0 ? n * width * normalPdf(x, theory.mean, theory.sd) : 0);
+    const peak = Math.max(...counts.values(), theory ? curve(theory.mean) : 0);
+    // Height of one throw: the tallest bar takes at most 40 % of the wall.
+    const unit = Math.min(0.3 * this.k, (0.4 * (this.view.yMax - floor)) / peak);
+    for (const [bar, count] of counts) {
+      const inside = zoneAt((bar + 0.5) * width, zones) !== null;
+      const top = cam.toScreen(vec(bar * width, floor + count * unit));
+      const bottom = cam.toScreen(vec((bar + 1) * width, floor));
+      g.rect(top.x, top.y, bottom.x - top.x, bottom.y - top.y)
+        .fill({ color: inside ? 0x4ade80 : 0xfda4af, alpha: 0.75 })
+        .stroke({ width: 1, color: 0x10201e, alpha: 0.6 });
+    }
+    if (theory && theory.sd > 0) {
+      const { mean, sd } = theory;
+      drawFunction(g, cam, (x) => floor + curve(x) * unit, mean - 4 * sd, mean + 4 * sd, { color: COLOR.vertex, width: 2.5, alpha: 0.95 });
+      this.label(`N(μ = ${fmt(mean)}, σ = ${fmt(sd)})`, vec(mean, floor + curve(mean) * unit), COLOR.vertex, 10, -26);
+    }
+  }
+
+  /** Inspector lines about chance: the wind model, the gust of this throw, the simulation. */
+  private chanceLines(): string[] {
+    const wind = this.level.wind;
+    const zones = this.level.zones ?? [];
+    if (!wind && zones.length === 0) return [];
+    const lines = [''];
+    if (wind) {
+      lines.push(`Wind W ~ N(μ = ${num(wind.mean)}, σ = ${num(wind.sd)}), neu bei jedem Wurf`);
+      lines.push(this.windNow === null ? 'Wind dieses Wurfs: –' : `Wind dieses Wurfs: ${signed(this.windNow)}`);
+      lines.push('Kurve und Vorschau zeigen den Wurf OHNE Wind');
+    }
+    if (this.landingX !== null) {
+      const where = zones.length === 0 ? '' : zoneAt(this.landingX, zones) ? '   ✓ in der Zone' : '   ✗ ausserhalb';
+      lines.push(`Landung bei x = ${fmt(this.landingX)}${where}`);
+    }
+    const sim = this.simulationResult;
+    if (sim) {
+      // Standard error of a share: √(p·(1 − p) / n) – how much the rate still wobbles.
+      const se = Math.sqrt((sim.probability * (1 - sim.probability)) / sim.n);
+      lines.push(`Simulation: ${sim.hits} von ${sim.n} in der Zone = ${fmt(100 * sim.rate, 1)} %`);
+      lines.push(`Berechnet: P = ${fmt(100 * sim.probability, 1)} %   (Schwankung ±${fmt(100 * se, 1)} %)`);
+    }
+    return lines;
+  }
+
   /** A box is drawn as a stack of books; colours are derived from the body id so they stay put. */
+  /**
+   * Marker lines name results (median, fences …). Without guidance they would
+   * give the answer away, so the UI hides them in Trainieren and Prüfung
+   * until the exercise is solved.
+   */
+  showMarkers = true;
+
+  /** Vertical marker lines x = const (median, quartiles, fences), dashed. */
+  private drawMarkers(): void {
+    if (!this.showMarkers && this.phase !== 'solved') return;
+    const { yMin, yMax } = this.view;
+    for (const marker of this.level.markers ?? []) {
+      const dash = 0.35 * this.k;
+      for (let y = yMin; y < yMax; y += 2 * dash) {
+        drawSegment(this.sceneG, this.camera, vec(marker.x, y), vec(marker.x, Math.min(y + dash, yMax)), { color: 0xf5d0fe, width: 2, alpha: 0.8 });
+      }
+      this.label(marker.label, vec(marker.x, yMax), 0xf5d0fe, 6, 4);
+    }
+  }
+
+  /** Data points as pins on the wall: a coloured head with a small shadow. */
+  private drawDataPoints(): void {
+    const g = this.sceneG;
+    for (const point of this.level.points ?? []) {
+      const s = this.camera.toScreen(vec(point.x, point.y));
+      g.circle(s.x + 2, s.y + 3, 6).fill({ color: 0x000000, alpha: 0.25 });
+      g.circle(s.x, s.y, 6).fill({ color: 0x38bdf8 }).stroke({ width: 2, color: 0x0c4a6e });
+      g.circle(s.x - 2, s.y - 2, 2).fill({ color: 0xffffff, alpha: 0.8 });
+      if (point.label) this.label(point.label, vec(point.x, point.y), 0xbae6fd, 8, -22);
+    }
+  }
+
   private drawBooks(body: RigidBody): void {
     if (body.shape.kind !== 'box') return;
     const g = this.sceneG;
@@ -1126,7 +1390,7 @@ export class Game {
       level.ammo.length > 1
         ? level.ammo.map((kind, i) => `${kind === this.ammo ? '▶' : ' '}[${i + 1}] ${AMMO[kind].name}`).join('  ')
         : `Munition: ${AMMO[this.ammo].name}`;
-    const text = ['MATHEMATICAL INSPECTOR', '', ...inspector, '', ammoLine, `g = ${fmt(this.effectiveGravity, 4)}    Versuche: ${this.attempts}`];
+    const text = ['MATHEMATICAL INSPECTOR', '', ...inspector, ...this.chanceLines(), '', ammoLine, `g = ${fmt(this.effectiveGravity, 4)}    Versuche: ${this.attempts}`];
     this.inspectorText.text = text.join('\n');
     const w = this.inspectorText.width;
     this.inspectorText.position.set(width - w - pad * 2, pad * 1.7);

@@ -32,7 +32,24 @@ export type Visual =
   | { kind: 'triangle'; from: [number, number]; to: [number, number] }
   | { kind: 'angle'; x: number; y: number; degrees: number; label: string };
 
+/**
+ * What a step belongs to:
+ *   math     – curriculum: function equations, roots, derivatives, extrema, statistics …
+ *   physics  – only needed to operate the simulation (vx, v₀, g, the launch angle when
+ *              the exercise does not ask for it). In the student profile these are
+ *              calculated automatically and never count as a demonstrated competency.
+ */
+export type StepKind = 'math' | 'physics';
+
 export interface Step {
+  /** Default 'math'. */
+  kind?: StepKind;
+  /**
+   * A key result of the exercise (Zielgrösse). In the student profile, Trainieren
+   * and Prüfung ask exactly for the key results instead of α and v₀. If no step of a
+   * lesson is marked, the last math step is the key result.
+   */
+  key?: boolean;
   /** Drawn into the scene once the step is solved. */
   visual?: Visual;
   /** Why this intermediate result is needed – the goal of the step in plain words. */
@@ -69,6 +86,23 @@ export interface Lesson<Skill extends string = string> {
   theory: string;
   steps: Step[];
   expected: Expected;
+  /**
+   * Not part of the exam curriculum (e.g. reflection at a wall): offered as
+   * optional transfer knowledge, left out of student-profile exams.
+   */
+  transfer?: boolean;
+}
+
+/** The steps the learner has to calculate in a profile. */
+export function requiredSteps(lesson: Lesson, profile: 'student' | 'expert'): Step[] {
+  return profile === 'expert' ? lesson.steps : lesson.steps.filter((step) => (step.kind ?? 'math') === 'math');
+}
+
+/** The key results (Zielgrössen) asked for in Trainieren and Prüfung of the student profile. */
+export function keySteps(lesson: Lesson): Step[] {
+  const math = lesson.steps.filter((step) => (step.kind ?? 'math') === 'math');
+  const marked = math.filter((step) => step.key);
+  return marked.length > 0 ? marked : math.slice(-1);
 }
 
 /** Is a typed intermediate result close enough to the expected one? */

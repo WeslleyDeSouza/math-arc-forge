@@ -22,6 +22,12 @@ export interface BodyOptions {
   gravityScale?: number;
   /** Sensors report overlaps but are not solid. */
   isSensor?: boolean;
+  /**
+   * Extra constant acceleration on top of gravity, e.g. a horizontal wind.
+   * The kinematic update below stays exact, because a sum of constant
+   * accelerations is still constant.
+   */
+  acceleration?: Vec2;
   tag?: string;
 }
 
@@ -40,10 +46,13 @@ export class RigidBody {
   readonly tag: string;
   position: Vec2;
   velocity: Vec2;
+  /** Extra acceleration (see BodyOptions); may be changed during the flight, e.g. set to 0 on landing. */
+  acceleration: Vec2;
 
   constructor(options: BodyOptions) {
     this.position = options.position;
     this.velocity = options.velocity ?? vec(0, 0);
+    this.acceleration = options.acceleration ?? vec(0, 0);
     this.shape = options.shape;
     this.mass = options.mass ?? 1;
     this.invMass = options.isStatic ? 0 : 1 / this.mass;

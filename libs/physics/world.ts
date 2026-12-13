@@ -1,4 +1,4 @@
-import { scale, type Vec2 } from '@arcforge/math';
+import { add, scale, type Vec2 } from '@arcforge/math';
 import { detectCollision, resolveCollision } from './collision';
 import { gravityVector } from './gravity';
 import type { RigidBody } from './rigid-body';
@@ -31,7 +31,8 @@ export class PhysicsWorld {
 
   /** One fixed time step: move everything, then find and resolve overlaps. */
   step(dt: number): CollisionEvent[] {
-    for (const body of this.bodies) body.integrate(dt, scale(this.gravity, body.gravityScale));
+    // Each body feels its share of gravity plus its own extra acceleration (wind).
+    for (const body of this.bodies) body.integrate(dt, add(scale(this.gravity, body.gravityScale), body.acceleration));
 
     const events: CollisionEvent[] = [];
     for (let i = 0; i < this.bodies.length; i++) {

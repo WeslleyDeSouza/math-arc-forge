@@ -44,6 +44,13 @@ interface LevelProgress {
   xp: number;
 }
 const PROGRESS_KEY = 'arcforge-progress-v1';
+const PANEL_KEY = 'arcforge-panel-v1';
+/** Where the learning panel sits: one of three slots, or dragged to a free position. */
+interface PanelPlace {
+  pos: 'left' | 'center' | 'right' | 'free';
+  x?: number;
+  y?: number;
+}
 const MASTERY_KEY = 'arcforge-mastery-v1';
 
 function load<T>(key: string, fallback: T): T {
@@ -129,10 +136,16 @@ export class Interface {
   private readonly soughtButton = button('', '👁 Gesucht', () => this.game.toggleSought());
   private panelKey = '';
   private currentLevel: LevelDef | null = null;
+  /** Grip and position buttons; kept outside the rebuilt panel content. */
+  private readonly panelTools = el('div', 'panel-tools');
+  private panelPlace = load<PanelPlace>(PANEL_KEY, { pos: 'center' });
 
   constructor(private readonly game: Game) {
     this.nav.append(this.menuButton, this.backButton, this.nextButton, this.soughtButton);
     document.body.append(this.menu, this.panel, this.nav);
+    this.buildPanelTools();
+    this.placePanel();
+    window.addEventListener('resize', () => this.placePanel());
     window.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       if (this.menu.classList.contains('open')) this.closeMenu();
@@ -340,6 +353,7 @@ export class Interface {
     if (!lesson || !this.lastAttempt) return;
     const diagnosis = diagnose(lesson.expected, this.lastAttempt);
     this.lastAttempt = null;
+    if (this.game.level.wind && diagnosis.kind === 'precision') return this.onUnluckyMiss(lesson);
     let state = recordMistake(this.mastery, lesson.skills, diagnosis.kind);
 
     if (this.exam) {
@@ -359,6 +373,27 @@ export class Interface {
     this.note = diagnosis.message;
     this.noteKind =
       { approach: 'Falscher Ansatz', calculation: 'Rechenfehler', application: 'Knapp daneben', precision: 'Rundung' }[diagnosis.kind];
+  }
+
+  /**
+   * With random wind even the correct launch misses sometimes – with the
+   * probability 1 − P. That is chance, not a mistake: nothing is recorded
+   * against the skills, and in an exam the right values count as solved.
+   */
+  private onUnluckyMiss(lesson: Lesson): void {
+    if (this.exam) {
+      this.updateMastery(recordResult(this.mastery, { skills: lesson.skills, score: 1, unaided: true, now: Date.now() }));
+      this.exam.results.push({
+        title: this.game.level.title,
+        solved: true,
+        seconds: (Date.now() - this.exam.taskStart) / 1000,
+        note: 'Werte richtig – der Wind hat den Wurf aus der Zone getragen.',
+      });
+      this.nextExamTask();
+      return;
+    }
+    this.note = 'Deine Werte stimmen – diesmal hat der Wind den Wurf verweht. Das passiert mit der Gegenwahrscheinlichkeit 1 − P. Wirf nochmals oder simuliere 100 Würfe.';
+    this.noteKind = 'Pech mit dem Wind';
   }
 
   private updateMastery(state: MasteryState): void {
@@ -561,8 +596,8 @@ export class Interface {
     this.panelKey = key;
 
     const lesson = this.lesson();
-    if (this.uiMode === 'learn' && lesson) this.panel.replaceChildren(...this.renderLesson(lesson));
-    else this.panel.replaceChildren(...this.renderPractice(lesson));
+    if (this.uiMode === 'learn' && lesson) this.panel.replaceChildren(this.panelTools, ...this.renderLesson(lesson));
+    else this.panel.replaceChildren(this.panelTools, ...this.renderPractice(lesson));
     this.panel.querySelector<HTMLInputElement>('input:not(:disabled)')?.focus();
   }
 
@@ -620,8 +655,18 @@ export class Interface {
     } else {
       body.append(
         el('p', 'question', 'Jetzt werfen: Trage dein Ergebnis ein – die Kurve in der Szene folgt deiner Eingabe sofort. Probier ruhig andere Werte aus und beobachte, was mit der Kurve passiert.'),
-        this.renderAnswerForm('solution'),
       );
+      if (this.game.canSimulate) {
+        body.append(
+          el(
+            'p',
+            'theory',
+            'Der Wind ist zufällig: Auch mit dem richtigen v₀ landest du nur mit der berechneten Wahrscheinlichkeit P in der Zone. ' +
+              '«100 Würfe simulieren» wirft viele Male ohne Animation – vergleiche die Trefferquote mit P. Je mehr Würfe, desto näher kommt sie P (Gesetz der grossen Zahlen).',
+          ),
+        );
+      }
+      body.append(this.renderAnswerForm('solution'));
       if (this.note) body.append(this.renderNote());
     }
     if (this.phase > 0) body.append(button('back', '‹ Zurück', () => this.stepBack(lesson)));
@@ -687,6 +732,57 @@ export class Interface {
       );
     }
     return nodes;
+  }
+
+  // ── panel position: links / Mitte / rechts, or dragged by the grip ──
+
+  private buildPanelTools(): void {
+    const grip = el('span', 'grip', '⠿ verschieben');
+    grip.title = 'Panel mit der Maus verschieben';
+    grip.onpointerdown = (e) => {
+      e.preventDefault();
+      const box = this.panel.getBoundingClientRect();
+      const dx = e.clientX - box.left;
+      const dy = e.clientY - box.top;
+      grip.setPointerCapture(e.pointerId);
+      grip.onpointermove = (move) => {
+        this.panelPlace = { pos: 'free', x: move.clientX - dx, y: move.clientY - dy };
+        this.placePanel();
+      };
+      grip.onpointerup = () => {
+        grip.onpointermove = null;
+        grip.onpointerup = null;
+        localStorage.setItem(PANEL_KEY, JSON.stringify(this.panelPlace));
+      };
+    };
+    this.panelTools.append(grip);
+    for (const [pos, icon, title] of [['left', '◧', 'links'], ['center', '▣', 'Mitte'], ['right', '◨', 'rechts']] as const) {
+      const node = button('', icon, () => {
+        this.panelPlace = { pos };
+        localStorage.setItem(PANEL_KEY, JSON.stringify(this.panelPlace));
+        this.placePanel();
+      });
+      node.title = `Panel ${title}`;
+      node.dataset.pos = pos;
+      this.panelTools.append(node);
+    }
+  }
+
+  private placePanel(): void {
+    const panel = this.panel;
+    const place = this.panelPlace;
+    for (const pos of ['left', 'center', 'right', 'free']) panel.classList.toggle(`pos-${pos}`, place.pos === pos);
+    this.panelTools.querySelectorAll<HTMLElement>('button').forEach((node) => node.classList.toggle('active', node.dataset.pos === place.pos));
+    if (place.pos === 'free') {
+      // keep at least the grip on screen
+      const x = Math.min(Math.max(place.x ?? 0, -panel.offsetWidth + 160), window.innerWidth - 160);
+      const y = Math.min(Math.max(place.y ?? 0, 0), window.innerHeight - 40);
+      panel.style.left = `${x}px`;
+      panel.style.top = `${y}px`;
+    } else {
+      panel.style.left = '';
+      panel.style.top = '';
+    }
   }
 
   /** Pictures of the steps solved so far (Lernen, from phase 3 on). */
@@ -847,6 +943,24 @@ export class Interface {
         }),
       );
     }
+    const simulated = el('p', 'simulated');
+    // Chance levels: many throws at once, compared with the computed probability. Counts as help, like the preview.
+    if (kind === 'solution' && game.canSimulate && !this.exam) {
+      form.append(
+        button('', '🎲 100 Würfe simulieren', () => {
+          let attempt = read();
+          if (game.mode === 'free' && !(Number.isFinite(attempt.angle) && Number.isFinite(attempt.speed))) attempt = game.aim;
+          const error = game.simulateThrows(attempt.angle!, attempt.speed!, 100);
+          message.textContent = error ?? '';
+          if (error) return;
+          this.aided = true;
+          const result = game.simulationResult;
+          simulated.textContent = result
+            ? `${result.n} simulierte Würfe: ${result.hits} in der Zone = ${(100 * result.rate).toFixed(1)} %  ·  berechnet: P = ${(100 * result.probability).toFixed(1)} %`
+            : '';
+        }),
+      );
+    }
     form.onsubmit = (e) => {
       e.preventDefault();
       const attempt = read();
@@ -863,7 +977,7 @@ export class Interface {
           ? 'Brüche wie 4/3 und Kommas sind erlaubt. Die Kurve folgt deiner Eingabe sofort.'
           : 'Brüche wie 4/3 und Kommas sind erlaubt. Vorschau zeigt, wo deine Werte landen – zählt aber als Hilfe.'
         : `Ausmultiplizierte Funktionsgleichung der Flugbahn. Sie muss durch A(${num(game.level.launcher.x)} | ${num(game.level.launcher.y)}) gehen.`;
-    wrapper.append(form, message, el('p', 'hint', hint));
+    wrapper.append(form, message, simulated, el('p', 'hint', hint));
     return wrapper;
   }
 }

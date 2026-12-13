@@ -1,9 +1,12 @@
 import { vec, type Vec2 } from '@arcforge/math';
 import type { ViewWindow } from '@arcforge/renderer';
+import type { Wind, Zone } from './chance';
 import type { Lesson } from './lessons';
 import { FHNW_LEVELS } from './levels-fhnw';
 import { KURVEN_LEVELS } from './levels-kurven';
 import { OPTIMIERUNG_LEVELS } from './levels-optimierung';
+import { STATISTIK_LEVELS } from './levels-statistik';
+import { WAHRSCHEINLICHKEIT_LEVELS } from './levels-wahrscheinlichkeit';
 
 /** The classic 36 × 18 classroom wall. */
 export const DEFAULT_VIEW: ViewWindow = { xMin: 0, xMax: 36, yMin: 0, yMax: 18 };
@@ -70,6 +73,13 @@ export interface LevelDef {
   ramps: { from: Vec2; to: Vec2 }[];
   /** Target stickers: hit them anywhere. */
   bullseyes: { x: number; y: number }[];
+  /**
+   * Data points pinned to the wall (e.g. a scatter plot for regression, the
+   * values of a sample). Drawn always, not solid. Optional label per point.
+   */
+  points?: { x: number; y: number; label?: string }[];
+  /** Dashed vertical lines x = const, e.g. median, quartiles, outlier fences. */
+  markers?: { x: number; label: string }[];
   /** Waste-paper bins: `x` is the centre of the opening, `rim` its height. Only counts from above. */
   bins: { x: number; rim: number }[];
   /**
@@ -77,6 +87,19 @@ export interface LevelDef {
    * or any other function through `fn` (then a, m and b are ignored).
    */
   guides?: { label: string; a?: number; m: number; b: number; fn?: (x: number) => number; from: number; to: number }[];
+  /**
+   * Random horizontal wind: each throw draws its own constant acceleration
+   * W ~ N(mean, sd²) from a seeded generator and feels it until its first
+   * impact. The previewed curve is always the one WITHOUT wind.
+   */
+  wind?: Wind;
+  /**
+   * Landing zones on the floor: the throw has to touch the floor first
+   * inside one of them (in addition to hitting all bullseyes and bins).
+   * With `wind`, the player can simulate many throws and compare the hit
+   * rate with the computed probability.
+   */
+  zones?: Zone[];
 }
 
 const A = vec(4, 3);
@@ -246,8 +269,8 @@ export const CATEGORIES: { title: string; subtitle: string }[] = [
   { title: 'Differentialrechnung', subtitle: 'Tangenten, Flugrichtung, Änderungsraten' },
   { title: 'Kurvendiskussion', subtitle: 'Nullstellen, Extrema, Wendepunkte, Steckbrief' },
   { title: 'Optimierung', subtitle: 'Extremwertaufgaben: Gewinn, Fläche, Wurfweite' },
-  { title: 'Wahrscheinlichkeitsrechnung', subtitle: 'Wind, zufällige Abweichungen, Trefferwahrscheinlichkeit' },
-  { title: 'Statistik', subtitle: 'Trefferquote, Mittelwert, Varianz, Normalverteilung' },
+  { title: 'Wahrscheinlichkeitsrechnung', subtitle: 'Kombinatorik, Erwartungswert, Bayes, Binomial-, Normalverteilung' },
+  { title: 'Statistik', subtitle: 'Mittelwert, Median, Boxplot, Streuung, Regression' },
   { title: 'Machine Learning', subtitle: 'Ein Modell trainieren, das selbstständig zielt' },
 ];
 
@@ -256,5 +279,5 @@ export const CATEGORIES: { title: string; subtitle: string }[] = [
  * exercises come first, then the ones based on course material.
  */
 export const LEVELS: LevelDef[] = CATEGORIES.flatMap((category) =>
-  [...BASE_LEVELS, ...FHNW_LEVELS, ...KURVEN_LEVELS, ...OPTIMIERUNG_LEVELS].filter((level) => level.topic === category.title),
+  [...BASE_LEVELS, ...FHNW_LEVELS, ...KURVEN_LEVELS, ...OPTIMIERUNG_LEVELS, ...STATISTIK_LEVELS, ...WAHRSCHEINLICHKEIT_LEVELS].filter((level) => level.topic === category.title),
 );
